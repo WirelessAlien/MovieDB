@@ -22,6 +22,13 @@ package com.wirelessalien.android.moviedb.adapter
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.TextWatcher
@@ -41,6 +48,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import com.squareup.picasso.Picasso
+import com.squareup.picasso.Transformation
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.databinding.ItemGenreRowBinding
 import com.wirelessalien.android.moviedb.databinding.ItemWrappedHallOfFameRowBinding
@@ -161,6 +169,7 @@ class WrappedPagerAdapter(
                 b.slideTitle.text = context.getString(R.string.wrapped_slide3_title)
                 b.slideDesc.text = context.getString(R.string.wrapped_slide4_desc)
                 b.hallOfFameLayout.visibility = View.VISIBLE
+                loadBackdrop(b.ivAvgRatingBackdrop, data.heroBackdropPath)
 
                 b.tvAverageRating.text = if (data.ratedCount > 0) {
                     String.format(Locale.getDefault(), "%.1f", data.averageRating)
@@ -185,7 +194,7 @@ class WrappedPagerAdapter(
                             row.tvRank.text = "#${index + 1}"
                             row.tvTitle.text = item.title
                             row.tvRating.text = String.format(Locale.getDefault(), "%.1f", item.rating)
-                            loadPoster(row.ivPoster, item.posterPath)
+                            loadPoster(row.ivPoster, item.posterPath, 8f)
                         } else {
                             row.root.visibility = View.GONE
                         }
@@ -225,12 +234,12 @@ class WrappedPagerAdapter(
 
                 b.tvFirstTitle.text = data.firstTitle
                 b.tvFirstDate.text = data.firstDate
-                loadPoster(b.ivFirstPoster, data.firstPosterPath)
+                loadPoster(b.ivFirstPoster, data.firstPosterPath, 12f)
                 loadBackdrop(b.ivFirstBackdrop, data.firstBackdropPath)
 
                 b.tvLastTitle.text = data.lastTitle
                 b.tvLastDate.text = data.lastDate
-                loadPoster(b.ivLastPoster, data.lastPosterPath)
+                loadPoster(b.ivLastPoster, data.lastPosterPath, 12f)
                 loadBackdrop(b.ivLastBackdrop, data.lastBackdropPath)
             }
             4 -> {
@@ -289,13 +298,13 @@ class WrappedPagerAdapter(
                     b.tvSummarySpotlightTitle.text = topItem.title
                     b.llSummarySpotlightRating.visibility = View.VISIBLE
                     b.tvSummarySpotlightRating.text = String.format(Locale.getDefault(), "%.1f", topItem.rating)
-                    loadPoster(b.ivSummarySpotlightPoster, topItem.posterPath)
+                    loadPoster(b.ivSummarySpotlightPoster, topItem.posterPath, 8f)
                 } else if (data.lastTitle.isNotBlank()) {
                     b.llSummarySpotlight.visibility = View.VISIBLE
                     b.tvSummarySpotlightLabel.text = context.getString(R.string.wrapped_summary_latest_watch_label)
                     b.tvSummarySpotlightTitle.text = data.lastTitle
                     b.llSummarySpotlightRating.visibility = View.GONE
-                    loadPoster(b.ivSummarySpotlightPoster, data.lastPosterPath)
+                    loadPoster(b.ivSummarySpotlightPoster, data.lastPosterPath, 8f)
                 } else {
                     b.llSummarySpotlight.visibility = View.GONE
                 }
@@ -421,32 +430,57 @@ class WrappedPagerAdapter(
         }
     }
 
-    private fun loadPoster(imageView: ImageView, posterPath: String) {
+    private fun loadPoster(imageView: ImageView, posterPath: String, cornerRadiusDp: Float = 8f) {
         if (posterPath.isBlank()) {
+            Picasso.get().cancelRequest(imageView)
+            imageView.setImageDrawable(null)
             imageView.visibility = View.GONE
             return
         }
+        val radiusPx = cornerRadiusDp * imageView.resources.displayMetrics.density
         imageView.visibility = View.VISIBLE
         Picasso.get()
             .load("$TMDB_POSTER_BASE$posterPath")
             .fit()
             .centerCrop()
+            .transform(RoundedCornersTransformation(radiusPx))
             .into(imageView)
     }
 
-    private fun loadBackdrop(imageView: ImageView, backdropPath: String) {
+    private fun loadBackdrop(imageView: ImageView, backdropPath: String, cornerRadiusDp: Float = 24f) {
         if (backdropPath.isBlank()) {
             Picasso.get().cancelRequest(imageView)
             imageView.setImageDrawable(null)
             imageView.visibility = View.GONE
             return
         }
+        val radiusPx = cornerRadiusDp * imageView.resources.displayMetrics.density
         imageView.visibility = View.VISIBLE
         Picasso.get()
             .load("$TMDB_BACKDROP_BASE$backdropPath")
             .fit()
             .centerCrop()
+            .transform(RoundedCornersTransformation(radiusPx))
             .into(imageView)
+    }
+
+    private class RoundedCornersTransformation(private val radiusPx: Float) : Transformation {
+        override fun transform(source: Bitmap): Bitmap {
+            val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(output)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val rect = Rect(0, 0, source.width, source.height)
+            val rectF = RectF(rect)
+            canvas.drawRoundRect(rectF, radiusPx, radiusPx, paint)
+            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(source, rect, rect, paint)
+            if (source != output) {
+                source.recycle()
+            }
+            return output
+        }
+
+        override fun key(): String = "rounded_corners_$radiusPx"
     }
 
     private fun populateMiniBarChart(

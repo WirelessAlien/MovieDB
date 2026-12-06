@@ -398,64 +398,78 @@
                     app:cardElevation="0dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutlineVariant">
-                   
-                    <LinearLayout
+
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:padding="16dp">
-                      
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/ivAvgRatingBackdrop"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:alpha="0.12"
+                            android:visibility="gone"
+                            android:contentDescription="@null" />
+
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                           
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/wrapped_average_rating_label"
-                                android:textSize="12sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:padding="16dp">
                           
                             <LinearLayout
-                                android:layout_width="wrap_content"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="bottom">
-                              
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+                               
                                 <TextView
-                                    android:id="@+id/tvAverageRating"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:textSize="32sp"
+                                    android:text="@string/wrapped_average_rating_label"
+                                    android:textSize="12sp"
                                     android:textStyle="bold"
-                                    android:textColor="?attr/colorOnSurface"
-                                    tools:text="7.5" />
-                          
-                                <TextView
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
+                              
+                                <LinearLayout
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="4dp"
-                                    android:layout_marginBottom="6dp"
-                                    android:text="@string/wrapped_rating_scale"
-                                    android:textSize="16sp"
-                                    android:textColor="?attr/colorOnSurfaceVariant" />
-                            </LinearLayout>
+                                    android:orientation="horizontal"
+                                    android:gravity="bottom">
+                                  
+                                    <TextView
+                                        android:id="@+id/tvAverageRating"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="32sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorOnSurface"
+                                        tools:text="7.5" />
+                              
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="4dp"
+                                        android:layout_marginBottom="6dp"
+                                        android:text="@string/wrapped_rating_scale"
+                                        android:textSize="16sp"
+                                        android:textColor="?attr/colorOnSurfaceVariant" />
+                                </LinearLayout>
 
-                            <TextView
-                                android:id="@+id/tvNoRatingsHint"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:text="@string/wrapped_no_ratings_yet"
-                                android:textSize="12sp"
-                                android:textColor="?attr/colorOnSurfaceVariant"
-                                android:visibility="gone" />
+                                <TextView
+                                    android:id="@+id/tvNoRatingsHint"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:text="@string/wrapped_no_ratings_yet"
+                                    android:textSize="12sp"
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    android:visibility="gone" />
+                            </LinearLayout>
                         </LinearLayout>
-                    </LinearLayout>
+                    </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <LinearLayout
