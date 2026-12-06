@@ -30,7 +30,8 @@ import kotlin.math.roundToInt
 data class WrappedRatedItem(
     val title: String,
     val rating: Float,
-    val posterPath: String
+    val posterPath: String,
+    val backdropPath: String = ""
 )
 
 data class WrappedData(
@@ -47,9 +48,13 @@ data class WrappedData(
     val firstTitle: String,
     val firstDate: String,
     val firstPosterPath: String,
+    val firstBackdropPath: String,
     val lastTitle: String,
     val lastDate: String,
     val lastPosterPath: String,
+    val lastBackdropPath: String,
+    val heroBackdropPath: String,
+    val topGenreBackdropPath: String,
     val peakMonth: String,
     val peakMonthIndex: Int,
     val peakMonthCount: Int,
@@ -81,7 +86,8 @@ class WrappedHelper(private val context: Context) {
                    ${MovieDatabaseHelper.COLUMN_PERSONAL_RATING}, 
                    ${MovieDatabaseHelper.COLUMN_GENRES},
                    ${MovieDatabaseHelper.COLUMN_MOVIES_ID},
-                   ${MovieDatabaseHelper.COLUMN_ICON}
+                   ${MovieDatabaseHelper.COLUMN_ICON},
+                   ${MovieDatabaseHelper.COLUMN_IMAGE}
             FROM ${MovieDatabaseHelper.TABLE_MOVIES}
             WHERE ${MovieDatabaseHelper.COLUMN_MOVIE} = 1 
               AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} >= ? 
@@ -95,7 +101,8 @@ class WrappedHelper(private val context: Context) {
                    e.${MovieDatabaseHelper.COLUMN_EPISODE_RATING},
                    m.${MovieDatabaseHelper.COLUMN_GENRES},
                    m.${MovieDatabaseHelper.COLUMN_MOVIES_ID},
-                   m.${MovieDatabaseHelper.COLUMN_ICON}
+                   m.${MovieDatabaseHelper.COLUMN_ICON},
+                   m.${MovieDatabaseHelper.COLUMN_IMAGE}
             FROM ${MovieDatabaseHelper.TABLE_EPISODES} e
             INNER JOIN ${MovieDatabaseHelper.TABLE_MOVIES} m 
               ON e.${MovieDatabaseHelper.COLUMN_MOVIES_ID} = m.${MovieDatabaseHelper.COLUMN_MOVIES_ID}
@@ -122,6 +129,7 @@ class WrappedHelper(private val context: Context) {
         var lowestRatedTitle: String? = null
 
         val genreCounts = mutableMapOf<String, Int>()
+        val genreBackdrops = mutableMapOf<String, String>()
         val monthCounts = mutableMapOf<Int, Int>() // 0-11
         val dayOfWeekCounts = mutableMapOf<Int, Int>() // 1-7
         val dateCounts = mutableMapOf<String, Int>() // YYYY-MM-DD -> Count
@@ -131,7 +139,8 @@ class WrappedHelper(private val context: Context) {
             val date: String,
             val dateObj: Date,
             val isMovie: Boolean,
-            val posterPath: String
+            val posterPath: String,
+            val backdropPath: String
         )
         val watchEvents = mutableListOf<WatchEvent>()
         val allRatedTitles = mutableListOf<WrappedRatedItem>()
@@ -144,6 +153,7 @@ class WrappedHelper(private val context: Context) {
                 val rating = cursor.getFloat(2)
                 val genresStr = cursor.getString(3) ?: ""
                 val posterPath = cursor.getString(5) ?: ""
+                val backdropPath = cursor.getString(6) ?: ""
 
                 if (rating > 0) {
                     totalRating += rating
@@ -152,17 +162,20 @@ class WrappedHelper(private val context: Context) {
                         lowestRating = rating
                         lowestRatedTitle = title
                     }
-                    allRatedTitles.add(WrappedRatedItem(title, rating, posterPath))
+                    allRatedTitles.add(WrappedRatedItem(title, rating, posterPath, backdropPath))
                 }
 
                 genresStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { genre ->
                     genreCounts[genre] = genreCounts.getOrDefault(genre, 0) + 1
+                    if (backdropPath.isNotBlank() && !genreBackdrops.containsKey(genre)) {
+                        genreBackdrops[genre] = backdropPath
+                    }
                 }
 
                 try {
                     val dateObj = standardFormat.parse(dateStr)
                     if (dateObj != null) {
-                        watchEvents.add(WatchEvent(title, dateStr, dateObj, true, posterPath))
+                        watchEvents.add(WatchEvent(title, dateStr, dateObj, true, posterPath, backdropPath))
                         processDateStats(dateObj, dateStr, monthCounts, dayOfWeekCounts, dateCounts)
                     }
                 } catch (e: Exception) {}
@@ -179,6 +192,7 @@ class WrappedHelper(private val context: Context) {
                 val genresStr = cursor.getString(3) ?: ""
                 val movieId = cursor.getInt(4) // TV Show ID
                 val posterPath = cursor.getString(5) ?: ""
+                val backdropPath = cursor.getString(6) ?: ""
 
                 if (rating > 0) {
                     totalRating += rating
@@ -187,7 +201,7 @@ class WrappedHelper(private val context: Context) {
                         lowestRating = rating
                         lowestRatedTitle = "$title Episode"
                     }
-                    allRatedTitles.add(WrappedRatedItem(title, rating, posterPath))
+                    allRatedTitles.add(WrappedRatedItem(title, rating, posterPath, backdropPath))
                 }
 
                 watchedShowIds.add(movieId)
@@ -196,13 +210,16 @@ class WrappedHelper(private val context: Context) {
                     processedShowGenresForCounts.add(movieId)
                     genresStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { genre ->
                         genreCounts[genre] = genreCounts.getOrDefault(genre, 0) + 1
+                        if (backdropPath.isNotBlank() && !genreBackdrops.containsKey(genre)) {
+                            genreBackdrops[genre] = backdropPath
+                        }
                     }
                 }
 
                 try {
                     val dateObj = standardFormat.parse(dateStr)
                     if (dateObj != null) {
-                        watchEvents.add(WatchEvent(title, dateStr, dateObj, false, posterPath))
+                        watchEvents.add(WatchEvent(title, dateStr, dateObj, false, posterPath, backdropPath))
                         processDateStats(dateObj, dateStr, monthCounts, dayOfWeekCounts, dateCounts)
                     }
                 } catch (e: Exception) {}
@@ -229,11 +246,17 @@ class WrappedHelper(private val context: Context) {
         val firstTitle = firstEvent?.title ?: ""
         val firstDate = firstEvent?.dateObj?.let { displayFormat.format(it) } ?: ""
         val firstPosterPath = firstEvent?.posterPath ?: ""
+        val firstBackdropPath = firstEvent?.backdropPath ?: ""
         
         val lastEvent = watchEvents.lastOrNull()
         val lastTitle = lastEvent?.title ?: ""
         val lastDate = lastEvent?.dateObj?.let { displayFormat.format(it) } ?: ""
         val lastPosterPath = lastEvent?.posterPath ?: ""
+        val lastBackdropPath = lastEvent?.backdropPath ?: ""
+
+        val heroBackdropPath = topRatedItems.firstOrNull { it.backdropPath.isNotBlank() }?.backdropPath
+            ?: lastBackdropPath.ifBlank { firstBackdropPath }
+        val topGenreBackdropPath = topGenres.firstOrNull()?.first?.let { genreBackdrops[it] } ?: ""
 
         val peakMonthIndex = monthCounts.maxByOrNull { it.value }?.key ?: 0
         val peakMonthCount = monthCounts.maxByOrNull { it.value }?.value ?: 0
@@ -294,9 +317,13 @@ class WrappedHelper(private val context: Context) {
             firstTitle = firstTitle,
             firstDate = firstDate,
             firstPosterPath = firstPosterPath,
+            firstBackdropPath = firstBackdropPath,
             lastTitle = lastTitle,
             lastDate = lastDate,
             lastPosterPath = lastPosterPath,
+            lastBackdropPath = lastBackdropPath,
+            heroBackdropPath = heroBackdropPath,
+            topGenreBackdropPath = topGenreBackdropPath,
             peakMonth = peakMonthName,
             peakMonthIndex = peakMonthIndex,
             peakMonthCount = peakMonthCount,

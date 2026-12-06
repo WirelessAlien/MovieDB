@@ -31,6 +31,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -58,6 +59,7 @@ class WrappedPagerAdapter(
         private const val SLIDE_COUNT = 6
         const val PREF_WRAPPED_DISPLAY_NAME = "wrapped_display_name"
         private const val TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w185"
+        private const val TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
     }
 
     inner class WrappedViewHolder(val binding: ItemWrappedSlideBinding) : RecyclerView.ViewHolder(binding.root) {
@@ -105,6 +107,7 @@ class WrappedPagerAdapter(
                 val totalHours = Math.round((data.totalMovies * 2) + (data.totalEpisodes * 0.75)).toInt()
                 val totalDays = totalHours / 24.0
                 b.tvVolumeInsight.text = context.getString(R.string.wrapped_insight_format, totalHours, totalDays)
+                loadBackdrop(b.ivVolumeHeroBackdrop, data.heroBackdropPath)
             }
             1 -> {
                 b.slideTitle.text = context.getString(R.string.wrapped_slide2_title)
@@ -117,6 +120,7 @@ class WrappedPagerAdapter(
                     b.tvGenre1Name.text = genres[0].first
                     b.tvGenre1Percent.text = "${genres[0].second}%"
                     b.pbGenre1.progress = genres[0].second
+                    loadBackdrop(b.ivGenre1Backdrop, data.topGenreBackdropPath)
                 } else {
                     b.cvGenre1.visibility = View.GONE
                 }
@@ -222,10 +226,12 @@ class WrappedPagerAdapter(
                 b.tvFirstTitle.text = data.firstTitle
                 b.tvFirstDate.text = data.firstDate
                 loadPoster(b.ivFirstPoster, data.firstPosterPath)
+                loadBackdrop(b.ivFirstBackdrop, data.firstBackdropPath)
 
                 b.tvLastTitle.text = data.lastTitle
                 b.tvLastDate.text = data.lastDate
                 loadPoster(b.ivLastPoster, data.lastPosterPath)
+                loadBackdrop(b.ivLastBackdrop, data.lastBackdropPath)
             }
             4 -> {
                 b.slideTitle.text = context.getString(R.string.wrapped_slide5_title)
@@ -271,6 +277,46 @@ class WrappedPagerAdapter(
                     "—"
                 }
 
+                val totalHours = Math.round((data.totalMovies * 2) + (data.totalEpisodes * 0.75)).toInt()
+                b.tvSummaryWatchTime.text = context.getString(R.string.wrapped_summary_hours_format, totalHours)
+                b.tvSummaryBreakdown.text = context.getString(R.string.wrapped_summary_breakdown_format, data.totalMovies, data.totalShows)
+                b.tvSummaryPeakMonth.text = data.peakMonth.take(3)
+
+                val topItem = data.topRatedTitleIds.firstOrNull()
+                if (topItem != null) {
+                    b.llSummarySpotlight.visibility = View.VISIBLE
+                    b.tvSummarySpotlightLabel.text = context.getString(R.string.wrapped_summary_top_rated_label)
+                    b.tvSummarySpotlightTitle.text = topItem.title
+                    b.llSummarySpotlightRating.visibility = View.VISIBLE
+                    b.tvSummarySpotlightRating.text = String.format(Locale.getDefault(), "%.1f", topItem.rating)
+                    loadPoster(b.ivSummarySpotlightPoster, topItem.posterPath)
+                } else if (data.lastTitle.isNotBlank()) {
+                    b.llSummarySpotlight.visibility = View.VISIBLE
+                    b.tvSummarySpotlightLabel.text = context.getString(R.string.wrapped_summary_latest_watch_label)
+                    b.tvSummarySpotlightTitle.text = data.lastTitle
+                    b.llSummarySpotlightRating.visibility = View.GONE
+                    loadPoster(b.ivSummarySpotlightPoster, data.lastPosterPath)
+                } else {
+                    b.llSummarySpotlight.visibility = View.GONE
+                }
+
+                if (data.topBingeCount > 1) {
+                    b.tvSummaryFooter.visibility = View.VISIBLE
+                    b.tvSummaryFooter.text = context.getString(
+                        R.string.wrapped_summary_footer_binge,
+                        data.peakDayOfWeek,
+                        data.topBingeDate,
+                        data.topBingeCount
+                    )
+                } else if (data.peakDayOfWeek.isNotBlank()) {
+                    b.tvSummaryFooter.visibility = View.VISIBLE
+                    b.tvSummaryFooter.text = context.getString(R.string.wrapped_summary_footer_day, data.peakDayOfWeek)
+                } else {
+                    b.tvSummaryFooter.visibility = View.GONE
+                }
+
+                loadBackdrop(b.ivSummaryBackdrop, data.heroBackdropPath)
+
                 val prefs = PreferenceManager.getDefaultSharedPreferences(context)
                 val savedName = prefs.getString(PREF_WRAPPED_DISPLAY_NAME, "") ?: ""
                 holder.displayNameWatcher?.let { b.etDisplayName.removeTextChangedListener(it) }
@@ -282,6 +328,12 @@ class WrappedPagerAdapter(
                 }
                 b.etDisplayName.setOnFocusChangeListener { _, hasFocus ->
                     if (hasFocus) onUserInteracted?.invoke()
+                }
+                b.ivNameEditIcon.setOnClickListener {
+                    onUserInteracted?.invoke()
+                    b.etDisplayName.requestFocus()
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    imm?.showSoftInput(b.etDisplayName, InputMethodManager.SHOW_IMPLICIT)
                 }
 
                 if (currentImageUri != null) {
@@ -377,6 +429,21 @@ class WrappedPagerAdapter(
         imageView.visibility = View.VISIBLE
         Picasso.get()
             .load("$TMDB_POSTER_BASE$posterPath")
+            .fit()
+            .centerCrop()
+            .into(imageView)
+    }
+
+    private fun loadBackdrop(imageView: ImageView, backdropPath: String) {
+        if (backdropPath.isBlank()) {
+            Picasso.get().cancelRequest(imageView)
+            imageView.setImageDrawable(null)
+            imageView.visibility = View.GONE
+            return
+        }
+        imageView.visibility = View.VISIBLE
+        Picasso.get()
+            .load("$TMDB_BACKDROP_BASE$backdropPath")
             .fit()
             .centerCrop()
             .into(imageView)

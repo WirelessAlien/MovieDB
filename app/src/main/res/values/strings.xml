@@ -1016,6 +1016,16 @@
     <string name="wrapped_summary_titles_label">TITLES</string>
     <string name="wrapped_summary_top_genre_label">TOP GENRE</string>
     <string name="wrapped_summary_avg_rating_label">AVG RATING</string>
+    <string name="wrapped_summary_watch_time_label">WATCH TIME</string>
+    <string name="wrapped_summary_breakdown_label">MOVIES / SHOWS</string>
+    <string name="wrapped_summary_peak_month_label">PEAK MONTH</string>
+    <string name="wrapped_summary_hours_format">%dh</string>
+    <string name="wrapped_summary_breakdown_format">%1$dM · %2$dS</string>
+    <string name="wrapped_summary_top_rated_label">#1 TOP RATED</string>
+    <string name="wrapped_summary_latest_watch_label">LATEST WATCH</string>
+    <string name="wrapped_summary_footer_binge">Go-to night: %1$s • Top binge: %2$s (%3$d)</string>
+    <string name="wrapped_summary_footer_day">Go-to watch night: %s</string>
+    <string name="wrapped_edit_name">Edit display name</string>
     <string name="wrapped_share">Share</string>
     <string name="wrapped_save">Save</string>
     <string name="wrapped_saving">Saving…</string>

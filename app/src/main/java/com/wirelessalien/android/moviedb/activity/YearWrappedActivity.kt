@@ -302,7 +302,7 @@ class YearWrappedActivity : AppCompatActivity() {
             return true
         }
 
-        if (view is Button || view is EditText || view.id == R.id.ivProfileImage || view.id == R.id.flProfileImageContainer || view.isClickable) {
+        if (view is Button || view is EditText || view.id == R.id.ivProfileImage || view.id == R.id.flProfileImageContainer || view.id == R.id.ivNameEditIcon || view.isClickable) {
             return true
         }
 
@@ -375,15 +375,20 @@ class YearWrappedActivity : AppCompatActivity() {
         val contentContainer = slideView.findViewById<View>(R.id.slideContentContainer)
 
         val etDisplayName = slideView.findViewById<EditText>(R.id.etDisplayName)
+        val ivNameEditIcon = slideView.findViewById<View>(R.id.ivNameEditIcon)
         val ivProfileEditBadge = slideView.findViewById<View>(R.id.ivProfileEditBadge)
         val savedHint = etDisplayName?.hint
+        val savedNameVisibility = etDisplayName?.visibility ?: View.VISIBLE
+        val savedNameEditVisibility = ivNameEditIcon?.visibility ?: View.GONE
         val savedBadgeVisibility = ivProfileEditBadge?.visibility ?: View.GONE
-        val savedCompoundDrawables = etDisplayName?.compoundDrawablesRelative?.clone()
 
         val isSummary = currentSlideIndex == slideCount - 1
         if (isSummary) {
             etDisplayName?.hint = ""
-            etDisplayName?.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null)
+            if (etDisplayName?.text.isNullOrBlank()) {
+                etDisplayName?.visibility = View.GONE
+            }
+            ivNameEditIcon?.visibility = View.GONE
             ivProfileEditBadge?.visibility = View.GONE
         }
 
@@ -483,14 +488,8 @@ class YearWrappedActivity : AppCompatActivity() {
 
         if (isSummary) {
             etDisplayName?.hint = savedHint
-            if (savedCompoundDrawables != null) {
-                etDisplayName.setCompoundDrawablesRelative(
-                    savedCompoundDrawables[0],
-                    savedCompoundDrawables[1],
-                    savedCompoundDrawables[2],
-                    savedCompoundDrawables[3]
-                )
-            }
+            etDisplayName?.visibility = savedNameVisibility
+            ivNameEditIcon?.visibility = savedNameEditVisibility
             ivProfileEditBadge?.visibility = savedBadgeVisibility
         }
 

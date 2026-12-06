@@ -82,32 +82,46 @@
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutlineVariant"
                     android:layout_marginBottom="16dp">
-                    
-                    <LinearLayout
+
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:gravity="center"
-                        android:padding="24dp">
-                        
-                        <TextView
-                            android:id="@+id/tvTotalTitles"
-                            android:layout_width="wrap_content"
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/ivVolumeHeroBackdrop"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:alpha="0.12"
+                            android:visibility="gone"
+                            android:contentDescription="@null" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:textSize="72sp"
-                            android:textStyle="bold"
-                            android:textColor="?attr/colorPrimary"
-                            tools:text="39" />
+                            android:orientation="vertical"
+                            android:gravity="center"
+                            android:padding="24dp">
                             
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/wrapped_total_titles_watched"
-                            android:textAllCaps="true"
-                            android:textStyle="bold"
-                            android:textSize="14sp"
-                            android:textColor="?attr/colorOnSurface" />
-                    </LinearLayout>
+                            <TextView
+                                android:id="@+id/tvTotalTitles"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textSize="72sp"
+                                android:textStyle="bold"
+                                android:textColor="?attr/colorPrimary"
+                                tools:text="39" />
+                                
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/wrapped_total_titles_watched"
+                                android:textAllCaps="true"
+                                android:textStyle="bold"
+                                android:textSize="14sp"
+                                android:textColor="?attr/colorOnSurface" />
+                        </LinearLayout>
+                    </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <LinearLayout
@@ -265,57 +279,71 @@
                     app:cardElevation="0dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorPrimary">
-                    
-                    <LinearLayout
+
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-                      
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/ivGenre1Backdrop"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:alpha="0.12"
+                            android:visibility="gone"
+                            android:contentDescription="@null" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
+                            android:orientation="vertical"
+                            android:padding="16dp">
                           
-                            <TextView
-                                android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="#1"
-                                android:textSize="20sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorPrimary"
-                                android:layout_marginEnd="12dp" />
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+                              
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="#1"
+                                    android:textSize="20sp"
+                                    android:textStyle="bold"
+                                    android:textColor="?attr/colorPrimary"
+                                    android:layout_marginEnd="12dp" />
+                             
+                                <TextView
+                                    android:id="@+id/tvGenre1Name"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:textSize="18sp"
+                                    android:textStyle="bold"
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="Drama" />
+                              
+                                <TextView
+                                    android:id="@+id/tvGenre1Percent"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textSize="22sp"
+                                    android:textStyle="bold"
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="74%" />
+                            </LinearLayout>
                          
-                            <TextView
-                                android:id="@+id/tvGenre1Name"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:textSize="18sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurface"
-                                tools:text="Drama" />
-                          
-                            <TextView
-                                android:id="@+id/tvGenre1Percent"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textSize="22sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurface"
-                                tools:text="74%" />
+                            <ProgressBar
+                                android:id="@+id/pbGenre1"
+                                style="?android:attr/progressBarStyleHorizontal"
+                                android:layout_width="match_parent"
+                                android:layout_height="12dp"
+                                android:layout_marginTop="12dp"
+                                android:progressDrawable="@drawable/genre_progress_bar_primary"
+                                tools:progress="74" />
                         </LinearLayout>
-                     
-                        <ProgressBar
-                            android:id="@+id/pbGenre1"
-                            style="?android:attr/progressBarStyleHorizontal"
-                            android:layout_width="match_parent"
-                            android:layout_height="12dp"
-                            android:layout_marginTop="12dp"
-                            android:progressDrawable="@drawable/genre_progress_bar_primary"
-                            tools:progress="74" />
-                    </LinearLayout>
+                    </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
                 
                 <!-- Repeat for other genres (2-5) -->
@@ -526,74 +554,88 @@
                     app:cardElevation="0dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutlineVariant">
-                   
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:padding="16dp">
 
-                        <com.google.android.material.imageview.ShapeableImageView
-                            android:id="@+id/ivFirstPoster"
-                            android:layout_width="56dp"
-                            android:layout_height="84dp"
-                            android:layout_marginEnd="16dp"
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/ivFirstBackdrop"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
                             android:scaleType="centerCrop"
-                            android:background="?attr/colorSurfaceContainerHigh"
+                            android:alpha="0.12"
                             android:visibility="gone"
-                            app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Medium"
                             android:contentDescription="@null" />
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:padding="16dp">
+
+                            <com.google.android.material.imageview.ShapeableImageView
+                                android:id="@+id/ivFirstPoster"
+                                android:layout_width="56dp"
+                                android:layout_height="84dp"
+                                android:layout_marginEnd="16dp"
+                                android:scaleType="centerCrop"
+                                android:background="?attr/colorSurfaceContainerHigh"
+                                android:visibility="gone"
+                                app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Medium"
+                                android:contentDescription="@null" />
 
                             <LinearLayout
-                                android:layout_width="match_parent"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical">
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
+
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="@string/wrapped_the_opener"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorPrimary" />
+
+                                    <TextView
+                                        android:id="@+id/tvFirstDate"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="12sp"
+                                        android:textColor="?attr/colorOnSurfaceVariant"
+                                        tools:text="Jan 2, 2026" />
+                                </LinearLayout>
 
                                 <TextView
-                                    android:layout_width="0dp"
+                                    android:id="@+id/tvFirstTitle"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="@string/wrapped_the_opener"
-                                    android:textSize="12sp"
+                                    android:layout_marginTop="8dp"
+                                    android:textSize="20sp"
                                     android:textStyle="bold"
-                                    android:textColor="?attr/colorPrimary" />
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="FROM" />
 
                                 <TextView
-                                    android:id="@+id/tvFirstDate"
-                                    android:layout_width="wrap_content"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:textSize="12sp"
-                                    android:textColor="?attr/colorOnSurfaceVariant"
-                                    tools:text="Jan 2, 2026" />
+                                    android:layout_marginTop="4dp"
+                                    android:textSize="14sp"
+                                    android:text="@string/wrapped_first_watch_desc"
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
                             </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/tvFirstTitle"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:textSize="20sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurface"
-                                tools:text="FROM" />
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:textSize="14sp"
-                                android:text="@string/wrapped_first_watch_desc"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>
-                    </LinearLayout>
+                    </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
@@ -604,74 +646,88 @@
                     app:cardElevation="0dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutlineVariant">
-                  
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:padding="16dp">
 
-                        <com.google.android.material.imageview.ShapeableImageView
-                            android:id="@+id/ivLastPoster"
-                            android:layout_width="56dp"
-                            android:layout_height="84dp"
-                            android:layout_marginEnd="16dp"
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <ImageView
+                            android:id="@+id/ivLastBackdrop"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
                             android:scaleType="centerCrop"
-                            android:background="?attr/colorSurfaceContainerHigh"
+                            android:alpha="0.12"
                             android:visibility="gone"
-                            app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Medium"
                             android:contentDescription="@null" />
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:padding="16dp">
+
+                            <com.google.android.material.imageview.ShapeableImageView
+                                android:id="@+id/ivLastPoster"
+                                android:layout_width="56dp"
+                                android:layout_height="84dp"
+                                android:layout_marginEnd="16dp"
+                                android:scaleType="centerCrop"
+                                android:background="?attr/colorSurfaceContainerHigh"
+                                android:visibility="gone"
+                                app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Medium"
+                                android:contentDescription="@null" />
 
                             <LinearLayout
-                                android:layout_width="match_parent"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical">
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
+
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="@string/wrapped_the_closer"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorTertiary" />
+
+                                    <TextView
+                                        android:id="@+id/tvLastDate"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="12sp"
+                                        android:textColor="?attr/colorOnSurfaceVariant"
+                                        tools:text="Dec 28, 2026" />
+                                </LinearLayout>
 
                                 <TextView
-                                    android:layout_width="0dp"
+                                    android:id="@+id/tvLastTitle"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="@string/wrapped_the_closer"
-                                    android:textSize="12sp"
+                                    android:layout_marginTop="8dp"
+                                    android:textSize="20sp"
                                     android:textStyle="bold"
-                                    android:textColor="?attr/colorTertiary" />
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="The Gentlemen" />
 
                                 <TextView
-                                    android:id="@+id/tvLastDate"
-                                    android:layout_width="wrap_content"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:textSize="12sp"
-                                    android:textColor="?attr/colorOnSurfaceVariant"
-                                    tools:text="Dec 28, 2026" />
+                                    android:layout_marginTop="4dp"
+                                    android:textSize="14sp"
+                                    android:text="@string/wrapped_last_watch_desc"
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
                             </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/tvLastTitle"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:textSize="20sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurface"
-                                tools:text="The Gentlemen" />
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:textSize="14sp"
-                                android:text="@string/wrapped_last_watch_desc"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>
-                    </LinearLayout>
+                    </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
@@ -857,214 +913,432 @@
                     app:cardElevation="0dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutlineVariant">
-                    
-                    <LinearLayout
+
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="24dp"
-                        android:gravity="center">
+                        android:layout_height="wrap_content">
 
-                        <LinearLayout
+                        <ImageView
+                            android:id="@+id/ivSummaryBackdrop"
                             android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical"
-                            android:layout_marginBottom="24dp">
-                         
-                            <com.google.android.material.imageview.ShapeableImageView
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
-                                android:src="@mipmap/ic_launcher"
-                                app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Medium"
-                                android:contentDescription="@string/app_name" />
-                           
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:layout_marginStart="8dp"
-                                android:text="@string/app_name"
-                                android:textSize="14sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurface" />
-                           
-                            <TextView
-                                android:id="@+id/tvSummaryYearLabel"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="2026 WRAPPED"
-                                android:textSize="10sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorPrimary"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="4dp"
-                                android:background="@drawable/rounded_bg_primary_alpha" />
-                        </LinearLayout>
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:alpha="0.08"
+                            android:visibility="gone"
+                            android:contentDescription="@null" />
 
-                        <FrameLayout
-                            android:id="@+id/flProfileImageContainer"
-                            android:layout_width="72dp"
-                            android:layout_height="72dp">
-
-                            <de.hdodenhof.circleimageview.CircleImageView
-                                android:id="@+id/ivProfileImage"
-                                android:layout_width="68dp"
-                                android:layout_height="68dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/ic_profile_photo"
-                                app:civ_border_width="2dp"
-                                app:civ_border_color="?attr/colorPrimary" />
-
-                            <ImageView
-                                android:id="@+id/ivProfileEditBadge"
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
-                                android:layout_gravity="bottom|end"
-                                android:background="@drawable/rounded_bg_primary_alpha"
-                                android:padding="4dp"
-                                android:src="@drawable/ic_edit"
-                                app:tint="?attr/colorPrimary"
-                                android:contentDescription="@string/wrapped_edit_photo" />
-                        </FrameLayout>
-
-                        <EditText
-                            android:id="@+id/etDisplayName"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:hint="@string/wrapped_your_name_hint"
-                            android:textSize="20sp"
-                            android:textStyle="bold"
-                            android:background="@null"
-                            android:drawableEnd="@drawable/ic_edit"
-                            android:drawablePadding="6dp"
-                            app:drawableTint="?attr/colorOnSurfaceVariant"
-                            android:textColor="?attr/colorOnSurface"
-                            android:inputType="textPersonName"
-                            android:textAlignment="center" />
-                            
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:gravity="center"
-                            android:layout_marginTop="16dp"
-                            android:padding="16dp"
-                            android:background="@drawable/rounded_bg_surface_container">
-                       
-                            <TextView
-                                android:id="@+id/tvPersonaBadge"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textSize="24sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurface"
-                                tools:text="The Genre Loyalist" />
-                        
-                            <TextView
-                                android:id="@+id/tvPersonaDesc"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:textSize="12sp"
-                                android:textAlignment="center"
-                                android:textColor="?attr/colorOnSurfaceVariant"
-                                tools:text="Over 50% of your watches were Drama!" />
-                        </LinearLayout>
-                        
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:weightSum="3"
-                            android:layout_marginTop="16dp"
-                            android:baselineAligned="false">
-                        
+                            android:padding="20dp"
+                            android:gravity="center">
+
                             <LinearLayout
-                                android:layout_width="0dp"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:padding="8dp"
-                                android:background="@drawable/rounded_bg_surface_container_low"
-                                android:layout_marginEnd="4dp">
-                           
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:layout_marginBottom="16dp">
+                             
+                                <com.google.android.material.imageview.ShapeableImageView
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:src="@mipmap/ic_launcher"
+                                    app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Medium"
+                                    android:contentDescription="@string/app_name" />
+                               
                                 <TextView
-                                    android:id="@+id/tvSummaryTitles"
-                                    android:layout_width="wrap_content"
+                                    android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:textSize="20sp"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="8dp"
+                                    android:text="@string/app_name"
+                                    android:textSize="14sp"
                                     android:textStyle="bold"
-                                    android:textColor="?attr/colorOnSurface"
-                                    tools:text="39" />
-                            
+                                    android:textColor="?attr/colorOnSurface" />
+                               
                                 <TextView
+                                    android:id="@+id/tvSummaryYearLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:text="2026 WRAPPED"
                                     android:textSize="10sp"
-                                    android:text="@string/wrapped_summary_titles_label"
-                                    android:textColor="?attr/colorOnSurfaceVariant" />
-                            </LinearLayout>
-                         
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:padding="8dp"
-                                android:background="@drawable/rounded_bg_surface_container_low"
-                                android:layout_marginHorizontal="4dp">
-                              
-                                <TextView
-                                    android:id="@+id/tvSummaryGenre"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textSize="20sp"
                                     android:textStyle="bold"
                                     android:textColor="?attr/colorPrimary"
-                                    android:maxLines="1"
-                                    android:ellipsize="end"
-                                    tools:text="Drama" />
-                              
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textSize="10sp"
-                                    android:text="@string/wrapped_summary_top_genre_label"
-                                    android:textColor="?attr/colorOnSurfaceVariant" />
+                                    android:paddingHorizontal="8dp"
+                                    android:paddingVertical="4dp"
+                                    android:background="@drawable/rounded_bg_primary_alpha" />
                             </LinearLayout>
-                           
-                            <LinearLayout
-                                android:layout_width="0dp"
+
+                            <FrameLayout
+                                android:id="@+id/flProfileImageContainer"
+                                android:layout_width="72dp"
+                                android:layout_height="72dp">
+
+                                <de.hdodenhof.circleimageview.CircleImageView
+                                    android:id="@+id/ivProfileImage"
+                                    android:layout_width="68dp"
+                                    android:layout_height="68dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_profile_photo"
+                                    app:civ_border_width="2dp"
+                                    app:civ_border_color="?attr/colorPrimary" />
+
+                                <ImageView
+                                    android:id="@+id/ivProfileEditBadge"
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:layout_gravity="bottom|end"
+                                    android:background="@drawable/rounded_bg_primary_alpha"
+                                    android:padding="4dp"
+                                    android:src="@drawable/ic_edit"
+                                    app:tint="?attr/colorPrimary"
+                                    android:contentDescription="@string/wrapped_edit_photo" />
+                            </FrameLayout>
+
+                            <androidx.constraintlayout.widget.ConstraintLayout
+                                android:id="@+id/clDisplayNameContainer"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:padding="8dp"
-                                android:background="@drawable/rounded_bg_surface_container_low"
-                                android:layout_marginStart="4dp">
-                              
-                                <TextView
-                                    android:id="@+id/tvSummaryRating"
+                                android:layout_marginTop="10dp">
+
+                                <EditText
+                                    android:id="@+id/etDisplayName"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:maxWidth="200dp"
+                                    android:hint="@string/wrapped_your_name_hint"
                                     android:textSize="20sp"
                                     android:textStyle="bold"
+                                    android:background="@null"
                                     android:textColor="?attr/colorOnSurface"
-                                    tools:text="7.5" />
-                              
+                                    android:inputType="textPersonName"
+                                    android:gravity="center"
+                                    android:textAlignment="center"
+                                    app:layout_constraintStart_toStartOf="parent"
+                                    app:layout_constraintEnd_toEndOf="parent"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:layout_constraintBottom_toBottomOf="parent" />
+
+                                <ImageView
+                                    android:id="@+id/ivNameEditIcon"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_marginStart="6dp"
+                                    android:src="@drawable/ic_edit"
+                                    app:tint="?attr/colorOnSurfaceVariant"
+                                    android:contentDescription="@string/wrapped_edit_name"
+                                    app:layout_constraintStart_toEndOf="@id/etDisplayName"
+                                    app:layout_constraintTop_toTopOf="@id/etDisplayName"
+                                    app:layout_constraintBottom_toBottomOf="@id/etDisplayName" />
+                            </androidx.constraintlayout.widget.ConstraintLayout>
+                                
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:gravity="center"
+                                android:layout_marginTop="14dp"
+                                android:padding="14dp"
+                                android:background="@drawable/rounded_bg_surface_container">
+                           
                                 <TextView
+                                    android:id="@+id/tvPersonaBadge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:textSize="10sp"
-                                    android:text="@string/wrapped_summary_avg_rating_label"
-                                    android:textColor="?attr/colorOnSurfaceVariant" />
+                                    android:textSize="22sp"
+                                    android:textStyle="bold"
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="The Genre Loyalist" />
+                            
+                                <TextView
+                                    android:id="@+id/tvPersonaDesc"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:textSize="12sp"
+                                    android:textAlignment="center"
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    tools:text="Over 50% of your watches were Drama!" />
                             </LinearLayout>
+                            
+                            <!-- Stats Row 1 -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:weightSum="3"
+                                android:layout_marginTop="12dp"
+                                android:baselineAligned="false">
+                            
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical"
+                                    android:gravity="center"
+                                    android:padding="8dp"
+                                    android:background="@drawable/rounded_bg_surface_container_low"
+                                    android:layout_marginEnd="4dp">
+                               
+                                    <TextView
+                                        android:id="@+id/tvSummaryTitles"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="18sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorOnSurface"
+                                        tools:text="39" />
+                                
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="10sp"
+                                        android:text="@string/wrapped_summary_titles_label"
+                                        android:textColor="?attr/colorOnSurfaceVariant" />
+                                </LinearLayout>
+                             
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical"
+                                    android:gravity="center"
+                                    android:padding="8dp"
+                                    android:background="@drawable/rounded_bg_surface_container_low"
+                                    android:layout_marginHorizontal="4dp">
+                                  
+                                    <TextView
+                                        android:id="@+id/tvSummaryGenre"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="18sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorPrimary"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        tools:text="Drama" />
+                                  
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="10sp"
+                                        android:text="@string/wrapped_summary_top_genre_label"
+                                        android:textColor="?attr/colorOnSurfaceVariant" />
+                                </LinearLayout>
+                               
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical"
+                                    android:gravity="center"
+                                    android:padding="8dp"
+                                    android:background="@drawable/rounded_bg_surface_container_low"
+                                    android:layout_marginStart="4dp">
+                                  
+                                    <TextView
+                                        android:id="@+id/tvSummaryRating"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="18sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorOnSurface"
+                                        tools:text="7.5" />
+                                  
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="10sp"
+                                        android:text="@string/wrapped_summary_avg_rating_label"
+                                        android:textColor="?attr/colorOnSurfaceVariant" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <!-- Stats Row 2 -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:weightSum="3"
+                                android:layout_marginTop="8dp"
+                                android:baselineAligned="false">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical"
+                                    android:gravity="center"
+                                    android:padding="8dp"
+                                    android:background="@drawable/rounded_bg_surface_container_low"
+                                    android:layout_marginEnd="4dp">
+
+                                    <TextView
+                                        android:id="@+id/tvSummaryWatchTime"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="16sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorOnSurface"
+                                        tools:text="184h" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="10sp"
+                                        android:text="@string/wrapped_summary_watch_time_label"
+                                        android:textColor="?attr/colorOnSurfaceVariant" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical"
+                                    android:gravity="center"
+                                    android:padding="8dp"
+                                    android:background="@drawable/rounded_bg_surface_container_low"
+                                    android:layout_marginHorizontal="4dp">
+
+                                    <TextView
+                                        android:id="@+id/tvSummaryBreakdown"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="16sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorOnSurface"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        tools:text="16M · 23S" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="10sp"
+                                        android:text="@string/wrapped_summary_breakdown_label"
+                                        android:textColor="?attr/colorOnSurfaceVariant" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical"
+                                    android:gravity="center"
+                                    android:padding="8dp"
+                                    android:background="@drawable/rounded_bg_surface_container_low"
+                                    android:layout_marginStart="4dp">
+
+                                    <TextView
+                                        android:id="@+id/tvSummaryPeakMonth"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="16sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorTertiary"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        tools:text="April" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:textSize="10sp"
+                                        android:text="@string/wrapped_summary_peak_month_label"
+                                        android:textColor="?attr/colorOnSurfaceVariant" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <!-- #1 Top Rated / Latest Watch Spotlight -->
+                            <LinearLayout
+                                android:id="@+id/llSummarySpotlight"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:padding="10dp"
+                                android:background="@drawable/rounded_bg_surface_container_low">
+
+                                <com.google.android.material.imageview.ShapeableImageView
+                                    android:id="@+id/ivSummarySpotlightPoster"
+                                    android:layout_width="32dp"
+                                    android:layout_height="48dp"
+                                    android:layout_marginEnd="10dp"
+                                    android:scaleType="centerCrop"
+                                    android:background="?attr/colorSurfaceContainerHigh"
+                                    android:visibility="gone"
+                                    app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Small"
+                                    android:contentDescription="@null" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvSummarySpotlightLabel"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/wrapped_summary_top_rated_label"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorPrimary" />
+
+                                    <TextView
+                                        android:id="@+id/tvSummarySpotlightTitle"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:textColor="?attr/colorOnSurface"
+                                        tools:text="Dune: Part Two" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:id="@+id/llSummarySpotlightRating"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:layout_marginStart="8dp">
+
+                                    <ImageView
+                                        android:layout_width="14dp"
+                                        android:layout_height="14dp"
+                                        android:src="@drawable/ic_star"
+                                        app:tint="?attr/colorTertiary"
+                                        android:contentDescription="@null" />
+
+                                    <TextView
+                                        android:id="@+id/tvSummarySpotlightRating"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="4dp"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold"
+                                        android:textColor="?attr/colorOnSurface"
+                                        tools:text="9.5" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvSummaryFooter"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:textSize="11sp"
+                                android:textAlignment="center"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                tools:text="Go-to night: Monday • Top binge: Apr 6 (12)" />
                         </LinearLayout>
-                    </LinearLayout>
+                    </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </FrameLayout>
