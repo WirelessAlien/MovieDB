@@ -122,8 +122,9 @@ class SeasonDetailsFragment : Fragment() {
         isInWatched = traktDbHelper.isSasonInWatched(tvShowId, seasonNumber)
         traktDbHelper.close()
 
-        val simklDbHelper = SimklDatabaseHelper(requireContext())
-        isInSimklWatched = simklDbHelper.isSeasonInWatched(tvShowId, seasonNumber)
+        SimklDatabaseHelper(requireContext()).use { simklDbHelper ->
+            isInSimklWatched = simklDbHelper.isSeasonInWatched(tvShowId, seasonNumber)
+        }
     }
 
     override fun onCreateView(
@@ -147,7 +148,9 @@ class SeasonDetailsFragment : Fragment() {
                 super.onPageSelected(position)
                 currentTabNumber = position
                 seasonNumber = if (currentTabNumber == 0) 0 else currentTabNumber
-                isInSimklWatched = SimklDatabaseHelper(requireContext()).isSeasonInWatched(tvShowId, seasonNumber)
+                SimklDatabaseHelper(requireContext()).use {
+                    isInSimklWatched = it.isSeasonInWatched(tvShowId, seasonNumber)
+                }
                 TraktDatabaseHelper(requireContext()).use {
                     isInWatched = it.isSasonInWatched(tvShowId, seasonNumber)
                 }
@@ -267,27 +270,30 @@ class SeasonDetailsFragment : Fragment() {
                                     val appContext = context?.applicationContext
                                     if (wasSuccessful && appContext != null) {
                                         lifecycleScope.launch(Dispatchers.IO) {
-                                            val dbHelper = TraktDatabaseHelper(appContext)
-                                            when (isInWatched) {
-                                                true -> {
-                                                    episodes.forEach { episode ->
-                                                        dbHelper.removeEpisodeFromHistory(tvShowId, seasonNumber, episode.episodeNumber)
-                                                        dbHelper.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
+                                            TraktDatabaseHelper(appContext).use { dbHelper ->
+                                                when (isInWatched) {
+                                                    true -> {
+                                                        episodes.forEach { episode ->
+                                                            dbHelper.removeEpisodeFromHistory(tvShowId, seasonNumber, episode.episodeNumber)
+                                                            dbHelper.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
+                                                        }
+                                                        isInWatched = false
                                                     }
-                                                    isInWatched = false
-                                                }
-                                                false -> {
-                                                    episodes.forEach { episode ->
-                                                        dbHelper.addEpisodeToHistory(tvShowName, traktId, tvShowId, "episode", seasonNumber, episode.episodeNumber, currentDateTime)
-                                                        dbHelper.addEpisodeToWatched(traktId, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                                                    false -> {
+                                                        episodes.forEach { episode ->
+                                                            dbHelper.addEpisodeToHistory(tvShowName, traktId, tvShowId, "episode", seasonNumber, episode.episodeNumber, currentDateTime)
+                                                            dbHelper.addEpisodeToWatched(traktId, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                                                        }
+                                                        dbHelper.addEpisodeToWatchedTable(tvShowId, traktId, "show", tvShowName, currentDateTime)
+                                                        isInWatched = true
                                                     }
-                                                    dbHelper.addEpisodeToWatchedTable(tvShowId, traktId, "show", tvShowName, currentDateTime)
-                                                    isInWatched = true
                                                 }
                                             }
                                             withContext(Dispatchers.Main) {
+                                                if (!isAdded) return@withContext
                                                 Toast.makeText(context, if (!isInWatched) R.string.episodes_removed else R.string.episodes_added, Toast.LENGTH_SHORT).show()
                                                 adapter.notifyDataSetChanged()
+                                                requireActivity().invalidateOptionsMenu()
                                             }
                                         }
                                     } else {
@@ -353,24 +359,26 @@ class SeasonDetailsFragment : Fragment() {
                                     if (isSuccess) {
                                         CoroutineScope(Dispatchers.IO).launch {
                                             val appCtx = context?.applicationContext ?: return@launch
-                                            val simklDb = SimklDatabaseHelper(appCtx)
-                                            if (wasWatched) {
-                                                simklDb.removeSeasonFromWatched(tvShowId, seasonNumber)
-                                            } else {
-                                                episodes.forEach { episode ->
-                                                    simklDb.addEpisodeToWatched(
-                                                        0,
-                                                        tvShowId,
-                                                        seasonNumber,
-                                                        episode.episodeNumber,
-                                                        currentDateTime
-                                                    )
+                                            SimklDatabaseHelper(appCtx).use { simklDb ->
+                                                if (wasWatched) {
+                                                    simklDb.removeSeasonFromWatched(tvShowId, seasonNumber)
+                                                } else {
+                                                    episodes.forEach { episode ->
+                                                        simklDb.addEpisodeToWatched(
+                                                            0,
+                                                            tvShowId,
+                                                            seasonNumber,
+                                                            episode.episodeNumber,
+                                                            currentDateTime
+                                                        )
+                                                    }
                                                 }
                                             }
                                             withContext(Dispatchers.Main) {
                                                 if (!isAdded) return@withContext
                                                 isInSimklWatched = !wasWatched
                                                 adapter.refreshSimklWatchedState()
+                                                requireActivity().invalidateOptionsMenu()
                                                 Toast.makeText(
                                                     context,
                                                     if (wasWatched) R.string.episodes_removed else R.string.episodes_added,

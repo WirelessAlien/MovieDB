@@ -215,6 +215,7 @@ class ExportActivity : AppCompatActivity() {
                 if (backupDirectoryUri != null) {
                     binding.backupBtn.icon = AppCompatResources.getDrawable(this, R.drawable.ic_check)
                 }
+                scheduleDatabaseExport()
             } else {
                 preferences.edit().remove("db_backup_directory").apply()
                 binding.backupBtn.icon = null

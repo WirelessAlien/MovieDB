@@ -213,20 +213,24 @@ class SimklEpisodeBottomSheetFragment :
                     val isSuccess = response.isSuccessful
                     response.close()
                     if (isSuccess) {
-                        CoroutineScope(Dispatchers.IO).launch {
-                            val db = SimklDatabaseHelper(requireContext())
-                            if (endpoint == "sync/history") {
-                                db.addEpisodeToWatched(
-                                    simklId,
-                                    tvShowId,
-                                    seasonNumber,
-                                    episodeNumber,
-                                    currentDateTime
-                                )
-                            } else {
-                                db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
+                        val appCtx = context?.applicationContext
+                        if (appCtx != null) {
+                            CoroutineScope(Dispatchers.IO).launch {
+                                SimklDatabaseHelper(appCtx).use { db ->
+                                    if (endpoint == "sync/history") {
+                                        db.addEpisodeToWatched(
+                                            simklId,
+                                            tvShowId,
+                                            seasonNumber,
+                                            episodeNumber,
+                                            currentDateTime
+                                        )
+                                    } else {
+                                        db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
+                                    }
+                                }
+                                addItemtoTmdb()
                             }
-                            addItemtoTmdb()
                         }
                     }
                     activity?.runOnUiThread {
@@ -298,7 +302,7 @@ class SimklEpisodeBottomSheetFragment :
         isWatched: Boolean
     ) {
         if (_binding != null && binding.chipEpS.text == "S${seasonNumber}:E${episodeNumber}") {
-            updateWatchedIcon(!isWatched)
+            updateWatchedIcon(isWatched)
         }
     }
 
@@ -318,8 +322,9 @@ class SimklEpisodeBottomSheetFragment :
                 val request = Request.Builder()
                     .url("https://api.themoviedb.org/3/tv/$seriesId/season/$seasonNumber/episode/$episodeNumber?api_key=$apiKey")
                     .build()
-                val response = client.newCall(request).execute()
-                val jsonResponse = response.body?.string()?.let { JSONObject(it) }
+                val jsonResponse = client.newCall(request).execute().use { response ->
+                    response.body?.string()?.let { JSONObject(it) }
+                }
 
                 withContext(Dispatchers.Main) {
                     if (_binding == null) return@withContext

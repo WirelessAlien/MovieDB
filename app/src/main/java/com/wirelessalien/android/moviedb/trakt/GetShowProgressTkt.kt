@@ -78,7 +78,7 @@ class GetShowProgressTkt(
                             if (seasons != null) {
                                 for (i in 0 until seasons.length()) {
                                     val season = seasons.getJSONObject(i)
-                                    if (season.optInt("number") == seasonNumber) {
+                                    if (season.optInt("number", -1) == seasonNumber) {
                                         val episodes = season.optJSONArray("episodes")
                                         if (episodes != null) {
                                             for (j in 0 until episodes.length()) {

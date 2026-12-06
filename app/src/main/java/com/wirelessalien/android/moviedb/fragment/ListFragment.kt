@@ -258,7 +258,6 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
             override fun onMenuItemSelected (menuItem: MenuItem): Boolean {
                 return when (menuItem.itemId) {
 
-                   //will comment out
                     R.id.action_wrapped -> {
                         val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
                         val targetYear = if (currentYear >= 2026) currentYear else 2026
@@ -1147,6 +1146,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         }
 
         binding.btnOk.setOnClickListener {
+            val appContext = context?.applicationContext ?: return@setOnClickListener
             CoroutineScope(Dispatchers.Main).launch {
                 binding.progressBar.visibility = View.VISIBLE
                 binding.btnOk.isEnabled = false
@@ -1155,21 +1155,22 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 binding.btnSimklProvider.isEnabled = false
 
                 if (selectedProvider == "simkl") {
-                    val syncManager = SimklAutoSyncManager(requireContext())
+                    val syncManager = SimklAutoSyncManager(appContext)
                     syncManager.syncMediaToSimkl()
-                    SimklAutoSyncWorker.setupPeriodicSync(requireContext())
+                    SimklAutoSyncWorker.setupPeriodicSync(appContext)
                 } else {
-                    val syncManager = TraktAutoSyncManager(requireContext())
+                    val syncManager = TraktAutoSyncManager(appContext)
                     syncManager.syncMediaToTrakt()
-                    setupTraktAutoSync()
+                    TktAutoSyncWorker.setupPeriodicSync(appContext)
                 }
 
+                if (!isAdded) return@launch
                 binding.progressBar.visibility = View.GONE
                 binding.btnOk.isEnabled = true
                 binding.btnCancelWorker.isEnabled = true
                 binding.btnTraktProvider.isEnabled = true
                 binding.btnSimklProvider.isEnabled = true
-                dialog.dismiss()
+                if (dialog.isShowing) dialog.dismiss()
             }
         }
 

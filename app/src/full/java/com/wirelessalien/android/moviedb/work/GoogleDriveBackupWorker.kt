@@ -74,7 +74,9 @@ class GoogleDriveBackupWorker(appContext: Context, workerParams: WorkerParameter
                 }
                 tempZipFile
             } else {
-                File(applicationContext.getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath)
+                val dbFile = File(applicationContext.getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath)
+                com.wirelessalien.android.moviedb.helper.AppDataZipHelper.checkpointDatabase(dbFile)
+                dbFile
             }
 
             val fileMetadata = com.google.api.services.drive.model.File()

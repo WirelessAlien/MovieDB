@@ -81,8 +81,9 @@ class WebDavBackupWorker(appContext: Context, workerParams: WorkerParameters) :
                         com.wirelessalien.android.moviedb.helper.AppDataZipHelper.exportAppDataToZip(applicationContext, output)
                     }
                     else -> {
-                        val currentDBPath = applicationContext.getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
-                        FileInputStream(currentDBPath).use { input ->
+                        val currentDBFile = applicationContext.getDatabasePath(MovieDatabaseHelper.databaseFileName)
+                        com.wirelessalien.android.moviedb.helper.AppDataZipHelper.checkpointDatabase(currentDBFile)
+                        FileInputStream(currentDBFile).use { input ->
                             input.copyTo(output)
                         }
                     }

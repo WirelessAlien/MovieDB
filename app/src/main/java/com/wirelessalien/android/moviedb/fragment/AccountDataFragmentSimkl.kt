@@ -177,6 +177,7 @@ class AccountDataFragmentSimkl : BaseFragment() {
 
         binding.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
+                if (sharedPreferences.getString("simkl_access_token", null) == null) return
                 val selectedFragment = getFragmentForTab(tab.position)
                 if (selectedFragment != null && isAdded && activity != null) {
                     childFragmentManager.beginTransaction()
@@ -281,7 +282,15 @@ class AccountDataFragmentSimkl : BaseFragment() {
 
     override fun onResume() {
         super.onResume()
-        reloadFragment()
+        val currentToken = sharedPreferences.getString("simkl_access_token", null)
+        val currentChild = childFragmentManager.findFragmentById(R.id.fragment_container)
+        val needsReload = currentChild != null && (
+            (currentToken == null && currentChild !is LoginFragmentSimkl) ||
+            (currentToken != null && currentChild is LoginFragmentSimkl)
+        )
+        if (needsReload) {
+            reloadFragment()
+        }
         activityBinding.fab.visibility = View.GONE
         activityBinding.fab2.visibility = View.GONE
         activityBinding.upnextChip.visibility = View.GONE

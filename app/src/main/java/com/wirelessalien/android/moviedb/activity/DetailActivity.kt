@@ -1583,14 +1583,23 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             }
 
             override fun onResponse(call: Call, response: Response) {
+                val isSuccess = response.isSuccessful
+                val msg = response.message
                 response.close()
+                if (!isSuccess) {
+                    runOnUiThread {
+                        Toast.makeText(this@DetailActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    return
+                }
                 simklSync.post("sync/history/remove", removeHistoryPayload, object : Callback {
                     override fun onFailure(call: Call, e: IOException) {}
                     override fun onResponse(call: Call, histResponse: Response) { histResponse.close() }
                 })
                 lifecycleScope.launch(Dispatchers.IO) {
-                    val simklDb = SimklDatabaseHelper(context)
-                    simklDb.removeItem(movieId, isMovie)
+                    SimklDatabaseHelper(context).use { simklDb ->
+                        simklDb.removeItem(movieId, isMovie)
+                    }
                 }
                 runOnUiThread {
                     simklStatus = null
@@ -1707,7 +1716,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         dialogViewBinding.btnWatchedAtRelease.setOnClickListener {
             val releaseDateStr = if (isMovie) movieDataObject.optString("release_date", "")
             else movieDataObject.optString("first_air_date", "")
-            val watchedAt = if (releaseDateStr.isNotEmpty()) "${releaseDateStr}T00:00:00.000Z" else {
+            val watchedAt = if (releaseDateStr.isNotEmpty() && releaseDateStr != "null") "${releaseDateStr}T00:00:00.000Z" else {
                 android.icu.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ENGLISH).apply {
                     timeZone = android.icu.util.TimeZone.getTimeZone("UTC")
                 }.format(Date())

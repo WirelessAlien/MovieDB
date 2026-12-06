@@ -173,17 +173,17 @@ class SimklSync(accessToken: String, private val context: Context) {
 
                 if (response.code == 401 && !refreshedOn401 && currentAccessToken.isNotEmpty()) {
                     refreshedOn401 = true
-                    response.close()
                     if (SimklTokenRefreshWorker.refreshTokenSync(appContext) == SimklTokenRefreshWorker.RefreshOutcome.SUCCESS) {
                         val newToken = PreferenceManager.getDefaultSharedPreferences(appContext)
                             .getString("simkl_access_token", null)
                         if (!newToken.isNullOrEmpty()) {
+                            response.close()
                             currentAccessToken = newToken
                             currentRequest = applyHeaders(currentRequest.newBuilder(), newToken, hasBody = currentRequest.body != null).build()
                             continue
                         }
                     }
-                    return client.newCall(currentRequest).execute()
+                    return response
                 }
 
                 val retryDelay = computeRetryDelayMs(response, waitTimeMs)
@@ -243,19 +243,19 @@ class SimklSync(accessToken: String, private val context: Context) {
 
             override fun onResponse(call: Call, response: Response) {
                 if (response.code == 401 && !refreshedOn401 && currentAccessToken.isNotEmpty()) {
-                    response.close()
                     CoroutineScope(Dispatchers.IO).launch {
                         if (SimklTokenRefreshWorker.refreshTokenSync(appContext) == SimklTokenRefreshWorker.RefreshOutcome.SUCCESS) {
                             val newToken = PreferenceManager.getDefaultSharedPreferences(appContext)
                                 .getString("simkl_access_token", null)
                             if (!newToken.isNullOrEmpty()) {
+                                response.close()
                                 currentAccessToken = newToken
                                 val updatedReq = applyHeaders(request.newBuilder(), newToken, hasBody = request.body != null).build()
                                 executeWithRetryAsync(updatedReq, callback, attempt, waitTimeMs, true)
                                 return@launch
                             }
                         }
-                        client.newCall(request).enqueue(callback)
+                        callback.onResponse(call, response)
                     }
                     return
                 }
@@ -266,6 +266,8 @@ class SimklSync(accessToken: String, private val context: Context) {
                     response.close()
                     CoroutineScope(Dispatchers.IO).launch {
                         delay(retryDelay)
+                        val limiter = if (request.body != null) postRateLimiter else getRateLimiter
+                        limiter.acquire()
                         executeWithRetryAsync(
                             request,
                             callback,

@@ -364,26 +364,31 @@ class ShowProgressTraktAdapter(
                                }
 
                                override fun onResponse(call: Call, response: Response) {
-                                   Handler(Looper.getMainLooper()).post {
-                                       if (response.isSuccessful) {
-                                           val dbHelper = TraktDatabaseHelper(context)
-                                           val title = showData.optString("show_title")
-                                           val traktId = showData.optInt("trakt_id")
-                                           val tmdbId = showData.optInt("id")
+                                   response.use {
+                                       val isSuccessful = it.isSuccessful
+                                       val msg = it.message
+                                       Handler(Looper.getMainLooper()).post {
+                                           if (isSuccessful) {
+                                               TraktDatabaseHelper(context).use { dbHelper ->
+                                                   val title = showData.optString("show_title")
+                                                   val traktId = showData.optInt("trakt_id")
+                                                   val tmdbId = showData.optInt("id")
 
-                                           if (endpoint == ACTION_MARK_SEASON_WATCHED) {
-                                               episodes.forEach { episodeNumber ->
-                                                   dbHelper.addEpisodeToHistory(title, traktId, tmdbId, "episode", season, episodeNumber, currentDateTime)
-                                                   dbHelper.addEpisodeToWatched(traktId, tmdbId, season, episodeNumber, currentDateTime)
+                                                   if (endpoint == ACTION_MARK_SEASON_WATCHED) {
+                                                       episodes.forEach { episodeNumber ->
+                                                           dbHelper.addEpisodeToHistory(title, traktId, tmdbId, "episode", season, episodeNumber, currentDateTime)
+                                                           dbHelper.addEpisodeToWatched(traktId, tmdbId, season, episodeNumber, currentDateTime)
+                                                       }
+                                                       dbHelper.addEpisodeToWatchedTable(tmdbId, traktId, "show", title, currentDateTime)
+                                                       Toast.makeText(context, R.string.season_marked_watched, Toast.LENGTH_SHORT).show()
+                                                   } else {
+                                                       episodes.forEach { episodeNumber ->
+                                                           dbHelper.removeEpisodeFromHistory(tmdbId, season, episodeNumber)
+                                                           dbHelper.removeEpisodeFromWatched(tmdbId, season, episodeNumber)
+                                                       }
+                                                       Toast.makeText(context, R.string.season_marked_unwatched, Toast.LENGTH_SHORT).show()
+                                                   }
                                                }
-                                               dbHelper.addEpisodeToWatchedTable(tmdbId, traktId, "show", title, currentDateTime)
-                                               Toast.makeText(context, R.string.season_marked_watched, Toast.LENGTH_SHORT).show()
-                                           } else {
-                                               episodes.forEach { episodeNumber ->
-                                                   dbHelper.removeEpisodeFromHistory(tmdbId, season, episodeNumber)
-                                                   dbHelper.removeEpisodeFromWatched(tmdbId, season, episodeNumber) }
-                                               Toast.makeText(context, R.string.season_marked_unwatched, Toast.LENGTH_SHORT).show()
-                                           }
 
                                            // Update the UI
                                            bottomSheetBinding?.seasonActionButton?.let { seasonButton ->
@@ -410,8 +415,9 @@ class ShowProgressTraktAdapter(
                                                }
                                            }
                                        } else {
-                                           Toast.makeText(context, response.message, Toast.LENGTH_SHORT).show()
+                                           Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                        }
+                                   }
                                    }
                                }
                            })
@@ -761,55 +767,59 @@ class ShowProgressTraktAdapter(
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (response.isSuccessful) {
-                    CoroutineScope(Dispatchers.IO).launch {
-                        val dbHelper = TraktDatabaseHelper(context)
-                        val db = dbHelper.writableDatabase
+                response.use {
+                    if (it.isSuccessful) {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            TraktDatabaseHelper(context).use { dbHelper ->
+                                val db = dbHelper.writableDatabase
 
-                        if (endpoint == "sync/history") {
-                            val values = ContentValues().apply {
-                                put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, traktId)
-                                put(TraktDatabaseHelper.COL_SHOW_TMDB_ID, tmdbId)
-                                put(TraktDatabaseHelper.COL_SEASON_NUMBER, seasonNumber)
-                                put(TraktDatabaseHelper.COL_EPISODE_NUMBER, episodeNumber)
-                                put(TraktDatabaseHelper.COL_LAST_WATCHED_AT, currentTime)
+                                if (endpoint == "sync/history") {
+                                    val values = ContentValues().apply {
+                                        put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, traktId)
+                                        put(TraktDatabaseHelper.COL_SHOW_TMDB_ID, tmdbId)
+                                        put(TraktDatabaseHelper.COL_SEASON_NUMBER, seasonNumber)
+                                        put(TraktDatabaseHelper.COL_EPISODE_NUMBER, episodeNumber)
+                                        put(TraktDatabaseHelper.COL_LAST_WATCHED_AT, currentTime)
+                                    }
+                                    dbHelper.insertSeasonEpisodeWatchedData(values)
+                                    dbHelper.addEpisodeToHistory(
+                                        title,
+                                        traktId,
+                                        tmdbId,
+                                        "episode",
+                                        seasonNumber,
+                                        episodeNumber,
+                                        currentTime
+                                    )
+                                } else if (endpoint == "sync/history/remove") {
+                                    db.delete(
+                                        TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
+                                        "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ? AND ${TraktDatabaseHelper.COL_SEASON_NUMBER} = ? AND ${TraktDatabaseHelper.COL_EPISODE_NUMBER} = ?",
+                                        arrayOf(
+                                            traktId.toString(),
+                                            seasonNumber.toString(),
+                                            episodeNumber.toString()
+                                        )
+                                    )
+                                }
                             }
-                            dbHelper.insertSeasonEpisodeWatchedData(values)
-                            dbHelper.addEpisodeToHistory(
-                                title,
-                                traktId,
-                                tmdbId,
-                                "episode",
-                                seasonNumber,
-                                episodeNumber,
-                                currentTime
-                            )
-                        } else if (endpoint == "sync/history/remove") {
-                            db.delete(
-                                TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
-                                "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ? AND ${TraktDatabaseHelper.COL_SEASON_NUMBER} = ? AND ${TraktDatabaseHelper.COL_EPISODE_NUMBER} = ?",
-                                arrayOf(
-                                    traktId.toString(),
-                                    seasonNumber.toString(),
-                                    episodeNumber.toString()
-                                )
-                            )
-                        }
 
-                        withContext(Dispatchers.Main) {
-                            if (endpoint == "sync/history") {
-                                binding.addToWatched.icon =
-                                    AppCompatResources.getDrawable(context, R.drawable.ic_done_2)
-                            } else if (endpoint == "sync/history/remove") {
-                                binding.addToWatched.icon =
-                                    AppCompatResources.getDrawable(context, R.drawable.ic_close)
+                            withContext(Dispatchers.Main) {
+                                if (endpoint == "sync/history") {
+                                    binding.addToWatched.icon =
+                                        AppCompatResources.getDrawable(context, R.drawable.ic_done_2)
+                                } else if (endpoint == "sync/history/remove") {
+                                    binding.addToWatched.icon =
+                                        AppCompatResources.getDrawable(context, R.drawable.ic_close)
+                                }
+                                Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
                             }
-                            Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
                         }
-                    }
-                } else {
-                    Handler(Looper.getMainLooper()).post {
-                        Toast.makeText(context, response.message, Toast.LENGTH_SHORT).show()
+                    } else {
+                        val msg = it.message
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }

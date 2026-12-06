@@ -52,7 +52,8 @@ class SimklAutoSyncManager(val context: Context) {
     suspend fun syncMediaToSimkl() = withContext(Dispatchers.IO) {
         if (simklAccessToken.isNullOrEmpty()) return@withContext
 
-        val allMediaItems = getAllLocalMediaItems()
+        try {
+            val allMediaItems = getAllLocalMediaItems()
         val unSyncedItems = allMediaItems.filter { item ->
             !simklSyncDbHelper.isItemSynced(item.id, item.isMovie, item.simklStatus)
         }
@@ -92,6 +93,10 @@ class SimklAutoSyncManager(val context: Context) {
                 }
             }
         }
+        } finally {
+            movieDbHelper.close()
+            simklSyncDbHelper.close()
+        }
     }
 
     private fun mapCategoryToSimklStatus(category: Int, isMovie: Boolean): String {
@@ -109,8 +114,8 @@ class SimklAutoSyncManager(val context: Context) {
     private fun getAllLocalMediaItems(): List<LocalSimklMediaItem> {
         val items = mutableListOf<LocalSimklMediaItem>()
 
-        movieDbHelper.readableDatabase.use { db ->
-            db.query(
+        val db = movieDbHelper.readableDatabase
+        db.query(
                 MovieDatabaseHelper.TABLE_MOVIES,
                 arrayOf(
                     MovieDatabaseHelper.COLUMN_MOVIES_ID,
@@ -151,14 +156,17 @@ class SimklAutoSyncManager(val context: Context) {
                     )
                 }
             }
-        }
         return items
     }
 
     private fun formatWatchedAt(watchedDate: String?): String {
+        if (!watchedDate.isNullOrEmpty() && watchedDate.contains("T")) {
+            return watchedDate
+        }
         val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         val defaultDate = "01-01"
         val currentDate = String.format(
+            java.util.Locale.US,
             "%04d-%02d-%02d",
             calendar.get(Calendar.YEAR),
             calendar.get(Calendar.MONTH) + 1,
@@ -168,9 +176,11 @@ class SimklAutoSyncManager(val context: Context) {
             watchedDate.isNullOrEmpty() -> currentDate
             watchedDate.endsWith("-00-00") -> "${watchedDate.take(4)}-$defaultDate"
             watchedDate.endsWith("-00") -> "${watchedDate.substring(0, 7)}-01"
-            else -> watchedDate
+            watchedDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) -> watchedDate
+            else -> currentDate
         }
         val time = String.format(
+            java.util.Locale.US,
             "%02d:%02d:%02d",
             calendar.get(Calendar.HOUR_OF_DAY),
             calendar.get(Calendar.MINUTE),

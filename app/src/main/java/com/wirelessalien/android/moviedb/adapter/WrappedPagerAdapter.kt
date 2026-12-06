@@ -219,7 +219,7 @@ class WrappedPagerAdapter(
                         b.btnMoreTopRated.visibility = View.GONE
                     }
 
-                    if (data.lowestRatedTitle != null) {
+                    if (!data.lowestRatedTitle.isNullOrBlank()) {
                         b.cvGuiltyPleasure.visibility = View.VISIBLE
                         b.tvLowestRated.text = data.lowestRatedTitle
                     } else {
@@ -346,7 +346,11 @@ class WrappedPagerAdapter(
                 }
 
                 if (currentImageUri != null) {
-                    b.ivProfileImage.setImageURI(currentImageUri)
+                    Picasso.get()
+                        .load(currentImageUri)
+                        .resize(256, 256)
+                        .centerCrop()
+                        .into(b.ivProfileImage)
                 } else {
                     b.ivProfileImage.setImageResource(R.drawable.ic_profile_photo)
                 }
@@ -363,7 +367,17 @@ class WrappedPagerAdapter(
 
     override fun getItemCount(): Int = SLIDE_COUNT
 
+    private val activeAnimators = java.util.WeakHashMap<View, MutableList<ValueAnimator>>()
+
+    override fun onViewRecycled(holder: WrappedViewHolder) {
+        super.onViewRecycled(holder)
+        activeAnimators.remove(holder.itemView)?.forEach { it.cancel() }
+    }
+
     fun playSlideAnimations(slideView: View, position: Int) {
+        activeAnimators.remove(slideView)?.forEach { it.cancel() }
+        val slideAnimators = mutableListOf<ValueAnimator>()
+        activeAnimators[slideView] = slideAnimators
         val contentContainer = slideView.findViewById<ViewGroup>(R.id.slideContentContainer) ?: return
         contentContainer.alpha = 0f
         contentContainer.translationY = 24f
@@ -377,14 +391,14 @@ class WrappedPagerAdapter(
         when (position) {
             0 -> {
                 val tvTotal = slideView.findViewById<TextView>(R.id.tvTotalTitles) ?: return
-                animateIntCount(tvTotal, data.totalTitles)
+                animateIntCount(tvTotal, data.totalTitles, slideAnimators)
             }
             1 -> {
-                animateProgressBar(slideView.findViewById(R.id.pbGenre1), data.topGenres.getOrNull(0)?.second ?: 0)
-                animateProgressBar(slideView.findViewById<View>(R.id.genre2Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(1)?.second ?: 0)
-                animateProgressBar(slideView.findViewById<View>(R.id.genre3Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(2)?.second ?: 0)
-                animateProgressBar(slideView.findViewById<View>(R.id.genre4Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(3)?.second ?: 0)
-                animateProgressBar(slideView.findViewById<View>(R.id.genre5Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(4)?.second ?: 0)
+                animateProgressBar(slideView.findViewById(R.id.pbGenre1), data.topGenres.getOrNull(0)?.second ?: 0, slideAnimators)
+                animateProgressBar(slideView.findViewById<View>(R.id.genre2Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(1)?.second ?: 0, slideAnimators)
+                animateProgressBar(slideView.findViewById<View>(R.id.genre3Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(2)?.second ?: 0, slideAnimators)
+                animateProgressBar(slideView.findViewById<View>(R.id.genre4Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(3)?.second ?: 0, slideAnimators)
+                animateProgressBar(slideView.findViewById<View>(R.id.genre5Row)?.findViewById(R.id.pbGenre), data.topGenres.getOrNull(4)?.second ?: 0, slideAnimators)
             }
             2 -> {
                 if (data.ratedCount > 0) {
@@ -395,6 +409,7 @@ class WrappedPagerAdapter(
                         addUpdateListener { anim ->
                             tvAvg.text = String.format(Locale.getDefault(), "%.1f", anim.animatedValue as Float)
                         }
+                        slideAnimators.add(this)
                         start()
                     }
                 }
@@ -402,7 +417,7 @@ class WrappedPagerAdapter(
         }
     }
 
-    private fun animateIntCount(textView: TextView, target: Int) {
+    private fun animateIntCount(textView: TextView, target: Int, slideAnimators: MutableList<ValueAnimator>) {
         if (target <= 0) {
             textView.text = target.toString()
             return
@@ -413,11 +428,12 @@ class WrappedPagerAdapter(
             addUpdateListener { anim ->
                 textView.text = (anim.animatedValue as Int).toString()
             }
+            slideAnimators.add(this)
             start()
         }
     }
 
-    private fun animateProgressBar(progressBar: ProgressBar?, target: Int) {
+    private fun animateProgressBar(progressBar: ProgressBar?, target: Int, slideAnimators: MutableList<ValueAnimator>) {
         if (progressBar == null || target <= 0) return
         progressBar.progress = 0
         ValueAnimator.ofInt(0, target).apply {
@@ -426,6 +442,7 @@ class WrappedPagerAdapter(
             addUpdateListener { anim ->
                 progressBar.progress = anim.animatedValue as Int
             }
+            slideAnimators.add(this)
             start()
         }
     }

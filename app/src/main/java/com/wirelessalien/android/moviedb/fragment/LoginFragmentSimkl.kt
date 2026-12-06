@@ -49,6 +49,7 @@ import java.security.SecureRandom
 class LoginFragmentSimkl : BottomSheetDialogFragment() {
     private lateinit var preferences: SharedPreferences
     private var clientId: String? = null
+    private var customTabsConnection: CustomTabsServiceConnection? = null
     private lateinit var binding: FragmentLoginSimklBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,19 +69,22 @@ class LoginFragmentSimkl : BottomSheetDialogFragment() {
 
         val customTabsIntent = CustomTabsIntent.Builder().build()
         customTabsIntent.intent.setPackage("com.android.chrome")
+        val connection = object : CustomTabsServiceConnection() {
+            override fun onCustomTabsServiceConnected(
+                componentName: ComponentName,
+                customTabsClient: CustomTabsClient
+            ) {
+                customTabsClient.warmup(0L)
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) {}
+        }
+        customTabsConnection = connection
         CustomTabsClient.bindCustomTabsService(
             requireContext(),
             "com.android.chrome",
-            object : CustomTabsServiceConnection() {
-                override fun onCustomTabsServiceConnected(
-                    componentName: ComponentName,
-                    customTabsClient: CustomTabsClient
-                ) {
-                    customTabsClient.warmup(0L)
-                }
-
-                override fun onServiceDisconnected(name: ComponentName) {}
-            })
+            connection
+        )
 
         binding.signup.setOnClickListener {
             val url = "https://simkl.com/signup/"
@@ -143,7 +147,22 @@ class LoginFragmentSimkl : BottomSheetDialogFragment() {
         return view
     }
 
+    override fun onDestroyView() {
+        super.onDestroyView()
+        customTabsConnection?.let {
+            try {
+                requireContext().unbindService(it)
+            } catch (_: Exception) {}
+            customTabsConnection = null
+        }
+    }
+
     private fun redirectToSimklAuthorization() {
+        val currentClientId = clientId
+        if (currentClientId.isNullOrEmpty()) {
+            android.widget.Toast.makeText(context, R.string.login_failed, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         dismiss()
         val codeVerifier = generateRandomUrlSafeString(64)
         val codeChallenge = computeCodeChallengeS256(codeVerifier)
@@ -155,9 +174,17 @@ class LoginFragmentSimkl : BottomSheetDialogFragment() {
             .apply()
 
         val redirectUri = "simkl.wirelessalien.showcase://callback"
-        val authUrl = "https://simkl.com/oauth2/authorize?client_id=$clientId&redirect_uri=$redirectUri&response_type=code&scope=media:read%20media:write&state=$state&code_challenge=$codeChallenge&code_challenge_method=S256"
+        val authUrl = Uri.parse("https://simkl.com/oauth2/authorize").buildUpon()
+            .appendQueryParameter("client_id", currentClientId)
+            .appendQueryParameter("redirect_uri", redirectUri)
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("scope", "media:read media:write")
+            .appendQueryParameter("state", state)
+            .appendQueryParameter("code_challenge", codeChallenge)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .build()
 
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
+        val intent = Intent(Intent.ACTION_VIEW, authUrl)
         startActivity(intent)
     }
 

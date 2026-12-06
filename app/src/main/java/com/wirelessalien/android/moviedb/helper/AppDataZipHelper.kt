@@ -61,6 +61,23 @@ object AppDataZipHelper {
         return baseFile.exists() && isSqliteDatabaseFile(baseFile)
     }
 
+    fun checkpointDatabase(dbFile: File) {
+        if (!dbFile.exists()) return
+        try {
+            SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE
+            ).use { db ->
+                db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                    cursor.moveToFirst()
+                }
+            }
+        } catch (_: Exception) {
+            // Best-effort checkpoint before raw file copy
+        }
+    }
+
     private fun writeSqliteSnapshotToZip(
         context: Context,
         dbFile: File,
@@ -116,7 +133,10 @@ object AppDataZipHelper {
                 val dir = File(dataDir, dirName)
                 if (dir.exists() && dir.isDirectory) {
                     dir.walkTopDown().filter { it.isFile }.forEach { file ->
-                        if (file.name == "webdav_prefs.xml") {
+                        if (file.name == "webdav_prefs.xml" ||
+                            file.name == "billing_prefs.xml" ||
+                            file.name == "androidx.work.util.preferences.xml"
+                        ) {
                             return@forEach
                         }
                         if (dirName == "databases" && isAuxiliarySqliteFile(file)) {
@@ -161,17 +181,28 @@ object AppDataZipHelper {
             var entry: ZipEntry? = zipIn.nextEntry
             while (entry != null) {
                 val relativePath = entry.name.replace('\\', '/')
-                val topDir = relativePath.substringBefore('/')
-                val fileName = File(relativePath).name
+                val targetFile = File(dataDir, relativePath)
+                val canonicalPath = targetFile.canonicalPath
 
-                if (!entry.isDirectory && topDir in allowedDirectories && fileName != "webdav_prefs.xml") {
-                    val targetFile = File(dataDir, relativePath)
+                // Security check to prevent Zip Slip vulnerability before checking directory allowlist
+                if (!entry.isDirectory && canonicalPath.startsWith(canonicalDataDirPrefix)) {
+                    val canonicalRelative = canonicalPath.removePrefix(canonicalDataDirPrefix).replace('\\', '/')
+                    val topDir = canonicalRelative.substringBefore('/')
+                    val fileName = targetFile.name
 
-                    // Security check to prevent Zip Slip vulnerability
-                    if (targetFile.canonicalPath.startsWith(canonicalDataDirPrefix)) {
+                    if (topDir in allowedDirectories &&
+                        fileName != "webdav_prefs.xml" &&
+                        fileName != "billing_prefs.xml" &&
+                        fileName != "androidx.work.util.preferences.xml"
+                    ) {
                         targetFile.parentFile?.mkdirs()
                         FileOutputStream(targetFile).use { fos ->
                             zipIn.copyTo(fos)
+                        }
+                        if (topDir == "databases" && isSqliteDatabaseFile(targetFile)) {
+                            File("${targetFile.absolutePath}-wal").delete()
+                            File("${targetFile.absolutePath}-shm").delete()
+                            File("${targetFile.absolutePath}-journal").delete()
                         }
                     }
                 }

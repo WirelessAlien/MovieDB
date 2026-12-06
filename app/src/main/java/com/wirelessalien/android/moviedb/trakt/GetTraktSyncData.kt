@@ -59,103 +59,123 @@ class GetTraktSyncData(private val context: Context, private val accessToken: St
         private const val PREF_LAST_LISTS = "tkt_last_lists"
     }
 
+    private fun JSONObject?.optNonEmptyString(key: String): String? {
+        if (this == null || !has(key) || isNull(key)) return null
+        return optString(key).takeIf { it.isNotEmpty() && it != "null" }
+    }
+
     suspend fun fetchData(forceSync: Boolean = false) = withContext(Dispatchers.IO) {
         if (accessToken.isNullOrEmpty()) {
             Log.w(TAG, "Cannot sync: access token is missing")
             return@withContext
         }
 
-        val lastActivities = if (!forceSync) fetchLastActivities() else null
+        try {
+            val lastActivities = fetchLastActivities()
 
-        if (lastActivities != null) {
-            val moviesObj = lastActivities.optJSONObject("movies")
-            val showsObj = lastActivities.optJSONObject("shows")
-            val historyObj = lastActivities.optJSONObject("history")
-            val ratingsObj = lastActivities.optJSONObject("ratings")
-            val watchlistObj = lastActivities.optJSONObject("watchlist")
-            val favoritesObj = lastActivities.optJSONObject("favorites")
-            val listsObj = lastActivities.optJSONObject("lists")
+            if (lastActivities != null) {
+                val moviesObj = lastActivities.optJSONObject("movies")
+                val episodesObj = lastActivities.optJSONObject("episodes")
+                val showsObj = lastActivities.optJSONObject("shows")
+                val seasonsObj = lastActivities.optJSONObject("seasons")
+                val listsObj = lastActivities.optJSONObject("lists")
 
-            val moviesCollectedAt = moviesObj?.optString("collected_at")
-            val showsCollectedAt = showsObj?.optString("collected_at")
-            val moviesWatchedAt = moviesObj?.optString("watched_at")
-            val showsWatchedAt = showsObj?.optString("watched_at")
-            val historyWatchedAt = historyObj?.optString("watched_at")
-            val ratingsRatedAt = ratingsObj?.optString("rated_at")
-            val watchlistAt = watchlistObj?.optString("watchlist_at")
-            val favoritesAt = favoritesObj?.optString("favorited_at")
-            val listsUpdatedAt = listsObj?.optString("updated_at")
+                val moviesCollectedAt = moviesObj.optNonEmptyString("collected_at")
+                val showsCollectedAt = episodesObj.optNonEmptyString("collected_at")
+                val moviesWatchedAt = moviesObj.optNonEmptyString("watched_at")
+                val showsWatchedAt = episodesObj.optNonEmptyString("watched_at")
+                val historyWatchedAt = listOfNotNull(moviesWatchedAt, showsWatchedAt).joinToString("|").ifEmpty { null }
+                val ratingsRatedAt = listOfNotNull(
+                    moviesObj.optNonEmptyString("rated_at"),
+                    showsObj.optNonEmptyString("rated_at"),
+                    seasonsObj.optNonEmptyString("rated_at"),
+                    episodesObj.optNonEmptyString("rated_at")
+                ).joinToString("|").ifEmpty { null }
+                val watchlistAt = listOfNotNull(
+                    moviesObj.optNonEmptyString("watchlisted_at"),
+                    showsObj.optNonEmptyString("watchlisted_at"),
+                    seasonsObj.optNonEmptyString("watchlisted_at"),
+                    episodesObj.optNonEmptyString("watchlisted_at")
+                ).joinToString("|").ifEmpty { null }
+                val favoritesAt = listOfNotNull(
+                    moviesObj.optNonEmptyString("favorited_at"),
+                    showsObj.optNonEmptyString("favorited_at")
+                ).joinToString("|").ifEmpty { null }
+                val listsUpdatedAt = listsObj.optNonEmptyString("updated_at")
 
-            if (moviesCollectedAt != preferences.getString(PREF_LAST_MOVIES_COLLECTED, null)) {
-                if (fetchCollectionData()) {
-                    preferences.edit().putString(PREF_LAST_MOVIES_COLLECTED, moviesCollectedAt).apply()
+                if (forceSync || moviesCollectedAt != preferences.getString(PREF_LAST_MOVIES_COLLECTED, null)) {
+                    if (fetchCollectionData() && moviesCollectedAt != null) {
+                        preferences.edit().putString(PREF_LAST_MOVIES_COLLECTED, moviesCollectedAt).apply()
+                    }
                 }
-            }
 
-            if (showsCollectedAt != preferences.getString(PREF_LAST_SHOWS_COLLECTED, null)) {
-                if (fetchCollectionShowData()) {
-                    preferences.edit().putString(PREF_LAST_SHOWS_COLLECTED, showsCollectedAt).apply()
+                if (forceSync || showsCollectedAt != preferences.getString(PREF_LAST_SHOWS_COLLECTED, null)) {
+                    if (fetchCollectionShowData() && showsCollectedAt != null) {
+                        preferences.edit().putString(PREF_LAST_SHOWS_COLLECTED, showsCollectedAt).apply()
+                    }
                 }
-            }
 
-            if (moviesWatchedAt != preferences.getString(PREF_LAST_MOVIES_WATCHED, null)) {
-                if (fetchWatchedDataMovie()) {
-                    preferences.edit().putString(PREF_LAST_MOVIES_WATCHED, moviesWatchedAt).apply()
+                if (forceSync || moviesWatchedAt != preferences.getString(PREF_LAST_MOVIES_WATCHED, null)) {
+                    if (fetchWatchedDataMovie() && moviesWatchedAt != null) {
+                        preferences.edit().putString(PREF_LAST_MOVIES_WATCHED, moviesWatchedAt).apply()
+                    }
                 }
-            }
 
-            if (showsWatchedAt != preferences.getString(PREF_LAST_SHOWS_WATCHED, null)) {
-                if (fetchWatchedDataShow()) {
-                    preferences.edit().putString(PREF_LAST_SHOWS_WATCHED, showsWatchedAt).apply()
+                if (forceSync || showsWatchedAt != preferences.getString(PREF_LAST_SHOWS_WATCHED, null)) {
+                    if (fetchWatchedDataShow() && showsWatchedAt != null) {
+                        preferences.edit().putString(PREF_LAST_SHOWS_WATCHED, showsWatchedAt).apply()
+                    }
                 }
-            }
 
-            if (historyWatchedAt != preferences.getString(PREF_LAST_HISTORY_WATCHED, null)) {
-                if (fetchHistoryData()) {
-                    preferences.edit().putString(PREF_LAST_HISTORY_WATCHED, historyWatchedAt).apply()
+                if (forceSync || historyWatchedAt != preferences.getString(PREF_LAST_HISTORY_WATCHED, null)) {
+                    if (fetchHistoryData() && historyWatchedAt != null) {
+                        preferences.edit().putString(PREF_LAST_HISTORY_WATCHED, historyWatchedAt).apply()
+                    }
                 }
-            }
 
-            if (ratingsRatedAt != preferences.getString(PREF_LAST_RATINGS, null)) {
-                if (fetchRatingData()) {
-                    preferences.edit().putString(PREF_LAST_RATINGS, ratingsRatedAt).apply()
+                if (forceSync || ratingsRatedAt != preferences.getString(PREF_LAST_RATINGS, null)) {
+                    if (fetchRatingData() && ratingsRatedAt != null) {
+                        preferences.edit().putString(PREF_LAST_RATINGS, ratingsRatedAt).apply()
+                    }
                 }
-            }
 
-            if (watchlistAt != preferences.getString(PREF_LAST_WATCHLIST, null)) {
-                if (fetchWatchlistData()) {
-                    preferences.edit().putString(PREF_LAST_WATCHLIST, watchlistAt).apply()
+                if (forceSync || watchlistAt != preferences.getString(PREF_LAST_WATCHLIST, null)) {
+                    if (fetchWatchlistData() && watchlistAt != null) {
+                        preferences.edit().putString(PREF_LAST_WATCHLIST, watchlistAt).apply()
+                    }
                 }
-            }
 
-            if (favoritesAt != preferences.getString(PREF_LAST_FAVORITES, null)) {
-                if (fetchFavoriteData()) {
-                    preferences.edit().putString(PREF_LAST_FAVORITES, favoritesAt).apply()
+                if (forceSync || favoritesAt != preferences.getString(PREF_LAST_FAVORITES, null)) {
+                    if (fetchFavoriteData() && favoritesAt != null) {
+                        preferences.edit().putString(PREF_LAST_FAVORITES, favoritesAt).apply()
+                    }
                 }
-            }
 
-            if (listsUpdatedAt != preferences.getString(PREF_LAST_LISTS, null)) {
+                if (forceSync || listsUpdatedAt != preferences.getString(PREF_LAST_LISTS, null)) {
+                    if (fetchUserLists() && fetchAllListItems() && listsUpdatedAt != null) {
+                        preferences.edit().putString(PREF_LAST_LISTS, listsUpdatedAt).apply()
+                    }
+                }
+            } else {
+                // Full fallback if last_activities could not be fetched
+                fetchCollectionData()
+                fetchCollectionShowData()
+                fetchWatchedDataMovie()
+                fetchWatchedDataShow()
+                fetchHistoryData()
+                fetchRatingData()
+                fetchWatchlistData()
+                fetchFavoriteData()
                 if (fetchUserLists()) {
                     fetchAllListItems()
-                    preferences.edit().putString(PREF_LAST_LISTS, listsUpdatedAt).apply()
                 }
             }
-        } else {
-            // Full fallback / force sync
-            fetchCollectionData()
-            fetchCollectionShowData()
-            fetchWatchedDataMovie()
-            fetchWatchedDataShow()
-            fetchHistoryData()
-            fetchRatingData()
-            fetchWatchlistData()
-            fetchFavoriteData()
-            fetchUserLists()
-            fetchAllListItems()
-        }
 
-        // Always refresh upcoming 30-day calendar
-        fetchCalendarData()
+            // Always refresh upcoming 30-day calendar
+            fetchCalendarData()
+        } finally {
+            dbHelper.close()
+        }
     }
 
     private fun fetchLastActivities(): JSONObject? {
@@ -173,7 +193,13 @@ class GetTraktSyncData(private val context: Context, private val accessToken: St
     }
 
     fun fetchAllListItems(): Boolean {
-        val db = dbHelper.readableDatabase
+        val db = dbHelper.writableDatabase
+        // Clean up any orphaned list items from deleted lists
+        db.delete(
+            TraktDatabaseHelper.TABLE_LIST_ITEM,
+            "${TraktDatabaseHelper.COL_LIST_ID} NOT IN (SELECT ${TraktDatabaseHelper.COL_TRAKT_ID} FROM $USER_LISTS)",
+            null
+        )
         val listIds = mutableListOf<String>()
         val cursor = db.query(
             USER_LISTS,
@@ -445,7 +471,7 @@ class GetTraktSyncData(private val context: Context, private val accessToken: St
         var hasMorePages = true
         var fetchFailed = false
 
-        while (hasMorePages && page <= 5) {
+        while (hasMorePages && page <= 100) {
             val url = "https://api.trakt.tv/sync/history?page=$page&limit=50"
             val request = createRequest(url)
             var itemsInPage = 0
@@ -511,8 +537,8 @@ class GetTraktSyncData(private val context: Context, private val accessToken: St
             }
         }
 
-        if (fetchFailed && allHistoryValues.isEmpty()) {
-            Log.e(TAG, "fetchHistoryData failed to fetch any history pages, skipping database update")
+        if (fetchFailed) {
+            Log.e(TAG, "fetchHistoryData failed on page $page, skipping database update")
             return false
         }
 
@@ -524,7 +550,7 @@ class GetTraktSyncData(private val context: Context, private val accessToken: St
                 db.insert(TraktDatabaseHelper.TABLE_HISTORY, null, values)
             }
             db.setTransactionSuccessful()
-            return !fetchFailed
+            return true
         } finally {
             db.endTransaction()
         }
@@ -578,6 +604,7 @@ class GetTraktSyncData(private val context: Context, private val accessToken: St
             db.beginTransaction()
             try {
                 db.delete(TraktDatabaseHelper.TABLE_WATCHED, "${TraktDatabaseHelper.COL_TYPE} = ?", arrayOf("show"))
+                db.delete(TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED, null, null)
 
                 val jsonArray = JSONArray(response)
                 for (i in 0 until jsonArray.length()) {

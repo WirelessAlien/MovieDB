@@ -117,9 +117,9 @@ class SimklListFragment : BaseFragment() {
         lifecycleScope.launch {
             binding.shimmerFrameLayout1.visibility = View.VISIBLE
             binding.shimmerFrameLayout1.startShimmer()
-            fullItemList.clear()
 
-            withContext(Dispatchers.IO) {
+            val loadedItems = withContext(Dispatchers.IO) {
+                val items = ArrayList<JSONObject>()
                 val db = dbHelper.readableDatabase
                 val tmdbDb = tmdbHelper.readableDatabase
 
@@ -228,11 +228,15 @@ class SimklListFragment : BaseFragment() {
                         tmdbCursor.close()
                     }
 
-                    fullItemList.add(jsonObject)
+                    items.add(jsonObject)
                 }
                 cursor.close()
+                items
             }
 
+            if (!isAdded || view == null) return@launch
+            fullItemList.clear()
+            fullItemList.addAll(loadedItems)
             applySorting()
             if (isInitialLoad) {
                 if (categoryFilter == "watching" || categoryFilter == "hold") {

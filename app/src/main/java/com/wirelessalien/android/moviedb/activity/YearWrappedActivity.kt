@@ -106,7 +106,13 @@ class YearWrappedActivity : AppCompatActivity() {
                 .edit()
                 .putString(PREF_WRAPPED_PROFILE_URI, uri.toString())
                 .apply()
-            activeProfileImageView?.setImageURI(uri)
+            activeProfileImageView?.let { imageView ->
+                com.squareup.picasso.Picasso.get()
+                    .load(uri)
+                    .resize(256, 256)
+                    .centerCrop()
+                    .into(imageView)
+            }
             if (::adapter.isInitialized) {
                 adapter.updateImageUri(uri)
             }
@@ -144,8 +150,19 @@ class YearWrappedActivity : AppCompatActivity() {
             binding.viewPager.setCurrentItem(0, true)
         }
 
+        if (savedInstanceState != null) {
+            currentSlideIndex = savedInstanceState.getInt("currentSlideIndex", 0)
+            isManuallyPaused = savedInstanceState.getBoolean("isManuallyPaused", false)
+        }
+
         setupProgressBars()
         setupViewPager()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("currentSlideIndex", currentSlideIndex)
+        outState.putBoolean("isManuallyPaused", isManuallyPaused)
     }
 
     fun launchImagePicker(imageView: ImageView) {
@@ -154,49 +171,59 @@ class YearWrappedActivity : AppCompatActivity() {
     }
 
     private fun setupViewPager() {
-        val wrappedHelper = WrappedHelper(this)
-        val data = wrappedHelper.calculateWrappedData(currentYear)
-
-        if (data == null) {
-            Toast.makeText(this, getString(R.string.wrapped_no_data, currentYear), Toast.LENGTH_SHORT).show()
-            finish()
-            return
-        }
-
-        adapter = WrappedPagerAdapter(
-            data = data,
-            onPickImageClicked = this::launchImagePicker,
-            currentImageUri = selectedImageUri,
-            onUserInteracted = {
-                if (!isManuallyPaused) {
-                    isManuallyPaused = true
-                    progressAnimator?.pause()
-                    updatePausePlayButton()
-                }
+        lifecycleScope.launch {
+            val data = withContext(Dispatchers.IO) {
+                WrappedHelper(this@YearWrappedActivity).calculateWrappedData(currentYear)
             }
-        )
-        binding.viewPager.adapter = adapter
-        binding.viewPager.isUserInputEnabled = true
 
-        binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) {
-                currentSlideIndex = position
-                binding.btnReplay.visibility = if (position == slideCount - 1) View.VISIBLE else View.GONE
-                startProgressAnimation(position)
-                binding.viewPager.post {
-                    getCurrentSlideView()?.let { slideView ->
-                        adapter.playSlideAnimations(slideView, position)
+            if (isFinishing || isDestroyed) return@launch
+
+            if (data == null) {
+                Toast.makeText(this@YearWrappedActivity, getString(R.string.wrapped_no_data, currentYear), Toast.LENGTH_SHORT).show()
+                finish()
+                return@launch
+            }
+
+            adapter = WrappedPagerAdapter(
+                data = data,
+                onPickImageClicked = this@YearWrappedActivity::launchImagePicker,
+                currentImageUri = selectedImageUri,
+                onUserInteracted = {
+                    if (!isManuallyPaused) {
+                        isManuallyPaused = true
+                        progressAnimator?.pause()
+                        updatePausePlayButton()
                     }
                 }
+            )
+            binding.viewPager.adapter = adapter
+            binding.viewPager.isUserInputEnabled = true
+            updatePausePlayButton()
+
+            binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) {
+                    currentSlideIndex = position
+                    binding.btnReplay.visibility = if (position == slideCount - 1) View.VISIBLE else View.GONE
+                    startProgressAnimation(position)
+                    binding.viewPager.post {
+                        getCurrentSlideView()?.let { slideView ->
+                            adapter.playSlideAnimations(slideView, position)
+                        }
+                    }
+                }
+            })
+
+            if (currentSlideIndex in 1 until slideCount) {
+                binding.viewPager.setCurrentItem(currentSlideIndex, false)
             }
-        })
 
-        binding.btnShare.setOnClickListener {
-            shareCard()
-        }
+            binding.btnShare.setOnClickListener {
+                shareCard()
+            }
 
-        binding.btnSave.setOnClickListener {
-            saveCard()
+            binding.btnSave.setOnClickListener {
+                saveCard()
+            }
         }
     }
 
@@ -249,7 +276,8 @@ class YearWrappedActivity : AppCompatActivity() {
                 val deltaX = abs(event.x - downX)
                 val deltaY = abs(event.y - downY)
 
-                if (duration < 250 && deltaX < 25 && deltaY < 25 && !isTouchOnInteractiveView(event)) {
+                val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+                if (duration < 250 && deltaX < touchSlop && deltaY < touchSlop && !isTouchOnInteractiveView(event)) {
                     val focusedView = currentFocus
                     if (focusedView is EditText) {
                         focusedView.clearFocus()
@@ -532,7 +560,7 @@ class YearWrappedActivity : AppCompatActivity() {
                 val shareIntent = Intent().apply {
                     action = Intent.ACTION_SEND
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    setDataAndType(contentUri, "image/png")
+                    type = "image/png"
                     putExtra(Intent.EXTRA_STREAM, contentUri)
                     putExtra(Intent.EXTRA_TEXT, getString(R.string.wrapped_share_text, currentYear))
                 }
@@ -555,7 +583,9 @@ class YearWrappedActivity : AppCompatActivity() {
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, filename)
                         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ShowCase")
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ShowCase")
+                        }
                     }
                     val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                     if (uri != null) {

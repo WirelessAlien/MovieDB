@@ -156,14 +156,11 @@ class SimklTokenRefreshWorker(
                 .addTag("simkl_token_refresh")
                 .build()
 
-            WorkManager.getInstance(context.applicationContext).apply {
-                cancelAllWorkByTag("simkl_token_refresh")
-                enqueueUniqueWork(
-                    "simkl_token_refresh",
-                    ExistingWorkPolicy.REPLACE,
-                    nextRefreshWork
-                )
-            }
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                "simkl_token_refresh",
+                ExistingWorkPolicy.REPLACE,
+                nextRefreshWork
+            )
         }
     }
 }

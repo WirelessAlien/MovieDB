@@ -1152,38 +1152,53 @@ class MainActivity : BaseActivity() {
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 e.printStackTrace()
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                }
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (response.isSuccessful) {
-                    val responseBody = response.peekBody(Long.MAX_VALUE).string()
-                    val jsonObject = JSONObject(responseBody)
-                    val tokenResponse = TktTokenResponse(
-                        accessToken = jsonObject.getString("access_token"),
-                        refreshToken = jsonObject.getString("refresh_token"),
-                        expiresIn = jsonObject.getLong("expires_in"),
-                        createdAt = jsonObject.getLong("created_at")
-                    )
+                response.use {
+                    if (it.isSuccessful) {
+                        try {
+                            val responseBody = it.body?.string() ?: ""
+                            val jsonObject = JSONObject(responseBody)
+                            val tokenResponse = TktTokenResponse(
+                                accessToken = jsonObject.getString("access_token"),
+                                refreshToken = jsonObject.getString("refresh_token"),
+                                expiresIn = jsonObject.getLong("expires_in"),
+                                createdAt = jsonObject.getLong("created_at")
+                            )
 
-                    // Save token data
-                    preferences.edit().apply {
-                        putString("trakt_access_token", tokenResponse.accessToken)
-                        putString("trakt_refresh_token", tokenResponse.refreshToken)
-                        putLong("token_expires_in", tokenResponse.expiresIn)
-                        putLong("token_created_at", tokenResponse.createdAt)
-                        remove("trakt_code_verifier")
-                        remove("trakt_oauth_state")
-                        apply()
+                            // Save token data
+                            preferences.edit().apply {
+                                putString("trakt_access_token", tokenResponse.accessToken)
+                                putString("trakt_refresh_token", tokenResponse.refreshToken)
+                                putLong("token_expires_in", tokenResponse.expiresIn)
+                                putLong("token_created_at", tokenResponse.createdAt)
+                                remove("trakt_code_verifier")
+                                remove("trakt_oauth_state")
+                                apply()
+                            }
+
+                            scheduleTokenRefresh(tokenResponse.expiresIn)
+
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, getString(R.string.login_successful), Toast.LENGTH_SHORT).show()
+                                showRefreshDialog(tokenResponse.accessToken)
+                            }
+                        } catch (e: Exception) {
+                            Log.e("MainActivity", "Failed to parse Trakt token response: ${e.message}", e)
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        Log.e("MainActivity", "Error: ${it.message}")
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                        }
                     }
-
-                    scheduleTokenRefresh(tokenResponse.expiresIn)
-
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, getString(R.string.login_successful), Toast.LENGTH_SHORT).show()
-                        showRefreshDialog(tokenResponse.accessToken)
-                    }
-                } else {
-                    Log.e("MainActivity", "Error: ${response.message}")
                 }
             }
         })
@@ -1195,7 +1210,7 @@ class MainActivity : BaseActivity() {
             .build()
 
         // Schedule refresh 1 hour before token expires
-        val refreshDelay = expiresIn - 3600 // Refresh 1 hour before expiration
+        val refreshDelay = (expiresIn - 3600).coerceAtLeast(60L) // Refresh 1 hour before expiration
 
         val tokenRefreshWorkRequest = OneTimeWorkRequestBuilder<TktTokenRefreshWorker>()
             .setInitialDelay(refreshDelay, TimeUnit.SECONDS)
@@ -1244,37 +1259,41 @@ class MainActivity : BaseActivity() {
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Log.e("MainActivity", "Simkl token exchange failed: ${e.message}", e)
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                }
             }
 
             override fun onResponse(call: Call, response: Response) {
                 response.use {
-                    if (response.isSuccessful) {
-                        val responseBody = response.body?.string() ?: ""
-                        val jsonObject = JSONObject(responseBody)
-                        val accessToken = jsonObject.getString("access_token")
-                        val refreshToken = jsonObject.optString("refresh_token", "")
-                        val expiresIn = jsonObject.optLong("expires_in", 604800L)
-                        val createdAt = jsonObject.optLong("created_at", System.currentTimeMillis() / 1000)
+                    if (it.isSuccessful) {
+                        try {
+                            val responseBody = it.body?.string() ?: ""
+                            val jsonObject = JSONObject(responseBody)
+                            val accessToken = jsonObject.getString("access_token")
+                            val refreshToken = jsonObject.optString("refresh_token", "")
+                            val expiresIn = jsonObject.optLong("expires_in", 604800L)
+                            val createdAt = jsonObject.optLong("created_at", System.currentTimeMillis() / 1000)
 
-                        preferences.edit().apply {
-                            putString("simkl_access_token", accessToken)
-                            if (refreshToken.isNotEmpty()) {
-                                putString("simkl_refresh_token", refreshToken)
+                            preferences.edit().apply {
+                                putString("simkl_access_token", accessToken)
+                                if (refreshToken.isNotEmpty()) {
+                                    putString("simkl_refresh_token", refreshToken)
+                                }
+                                putLong("simkl_token_expires_in", expiresIn)
+                                putLong("simkl_token_created_at", createdAt)
+                                remove("simkl_code_verifier")
+                                remove("simkl_oauth_state")
+                                apply()
                             }
-                            putLong("simkl_token_expires_in", expiresIn)
-                            putLong("simkl_token_created_at", createdAt)
-                            remove("simkl_code_verifier")
-                            remove("simkl_oauth_state")
-                            apply()
-                        }
 
-                        SimklTokenRefreshWorker.scheduleRefresh(this@MainActivity, expiresIn)
+                            SimklTokenRefreshWorker.scheduleRefresh(this@MainActivity, expiresIn)
 
-                        lifecycleScope.launch {
-                            GetAccountDetailsSimkl(
-                                this@MainActivity,
-                                resolvedSimklClientId,
-                                object : GetAccountDetailsSimkl.AccountDataCallback {
+                            lifecycleScope.launch {
+                                GetAccountDetailsSimkl(
+                                    this@MainActivity,
+                                    resolvedSimklClientId,
+                                    object : GetAccountDetailsSimkl.AccountDataCallback {
                                     override fun onAccountDataReceived(
                                         userId: Int,
                                         name: String?,
@@ -1298,8 +1317,17 @@ class MainActivity : BaseActivity() {
                                 startService(syncIntent)
                             }
                         }
+                        } catch (e: Exception) {
+                            Log.e("MainActivity", "Failed to parse Simkl token response: ${e.message}", e)
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     } else {
-                        Log.e("MainActivity", "Simkl token error: ${response.code} ${response.message}")
+                        Log.e("MainActivity", "Simkl token error: ${it.code} ${it.message}")
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
@@ -1329,7 +1357,9 @@ class MainActivity : BaseActivity() {
             val currentTime = System.currentTimeMillis() / 1000
             val expirationTime = simklCreatedAt + simklExpiresIn
             if (currentTime >= expirationTime - 3600) {
-                SimklTokenRefreshWorker.scheduleRefresh(this, 60L)
+                lifecycleScope.launch(Dispatchers.IO) {
+                    SimklTokenRefreshWorker.refreshTokenSync(this@MainActivity)
+                }
             }
         }
     }

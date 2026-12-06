@@ -105,7 +105,8 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         pickFileLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK && result.data != null) {
                 val archiveFileUri = result.data!!.data
-                val fileName = getArchiveFileName(archiveFileUri) ?: "imported_file"
+                val rawFileName = getArchiveFileName(archiveFileUri) ?: "imported_file"
+                val fileName = File(rawFileName).name.ifEmpty { "imported_file" }
                 
                 if (fileName.endsWith(".json", true)) {
                     Toast.makeText(this, getString(R.string.json_import_not_supported), Toast.LENGTH_LONG).show()
@@ -204,10 +205,18 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
             else -> "movies.db"
         }
 
-        if (url.endsWith("/")) {
+        val lastSlash = url.lastIndexOf('/')
+        if (lastSlash != -1 && lastSlash < url.length - 1) {
+            val lastSegment = url.substring(lastSlash + 1)
+            if (lastSegment.endsWith(".db", true) || lastSegment.endsWith(".json", true) || lastSegment.endsWith(".csv", true) || lastSegment.endsWith(".zip", true)) {
+                url = url.substring(0, lastSlash + 1) + fileName
+            } else {
+                url = "$url/$fileName"
+            }
+        } else if (url.endsWith("/")) {
             url += fileName
-        } else if (!url.endsWith(".db", true) && !url.endsWith(".json", true) && !url.endsWith(".csv", true) && !url.endsWith(".zip", true)) {
-            url += "/$fileName"
+        } else {
+            url = "$url/$fileName"
         }
 
         if (!url.endsWith(".db", true) && !url.endsWith(".zip", true)) {
@@ -220,37 +229,42 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
             try {
                 val isZip = fileName.endsWith(".zip", true) || url.endsWith(".zip", true)
                 val tempFile = File(cacheDir, if (isZip) "webdav_backup.zip" else "webdav_backup.db")
-                val success = WebDavHelper.downloadFile(url, username, password, tempFile)
-                if (success) {
-                    if (isZip) {
-                        com.wirelessalien.android.moviedb.helper.AppDataZipHelper.importAppDataFromZip(applicationContext, tempFile.inputStream())
-                    } else {
-                        val dbPath = getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
-                        val dbFile = File(dbPath)
-                        
-                        // Copy temporary file to database file
-                        tempFile.inputStream().use { input ->
-                            dbFile.outputStream().use { output ->
-                                input.copyTo(output)
+                try {
+                    val success = WebDavHelper.downloadFile(url, username, password, tempFile)
+                    if (success) {
+                        if (isZip) {
+                            tempFile.inputStream().use { input ->
+                                com.wirelessalien.android.moviedb.helper.AppDataZipHelper.importAppDataFromZip(applicationContext, input)
                             }
+                        } else {
+                            val dbPath = getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
+                            val dbFile = File(dbPath)
+                            
+                            // Copy temporary file to database file
+                            tempFile.inputStream().use { input ->
+                                dbFile.outputStream().use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            
+                            // Delete WAL, SHM and journal files to prevent corruption
+                            File("$dbPath-wal").delete()
+                            File("$dbPath-shm").delete()
+                            File("$dbPath-journal").delete()
                         }
                         
-                        // Delete WAL and SHM files to prevent corruption
-                        File("$dbPath-wal").delete()
-                        File("$dbPath-shm").delete()
+                        withContext(Dispatchers.Main) {
+                            binding.progressIndicator.visibility = View.GONE
+                            fetchEpisodeDataAfterImport(isFullAppData = isZip)
+                        }
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            binding.progressIndicator.visibility = View.GONE
+                            Toast.makeText(this@ImportActivity, getString(R.string.failed_to_restore_database_from_webdav), Toast.LENGTH_SHORT).show()
+                        }
                     }
-                    
+                } finally {
                     tempFile.delete()
-                    
-                    withContext(Dispatchers.Main) {
-                        binding.progressIndicator.visibility = View.GONE
-                        fetchEpisodeDataAfterImport(isFullAppData = isZip)
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        binding.progressIndicator.visibility = View.GONE
-                        Toast.makeText(this@ImportActivity, getString(R.string.failed_to_restore_database_from_webdav), Toast.LENGTH_SHORT).show()
-                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -312,57 +326,87 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                // Search for the backup file in the app data folder
-                val result = driveService.files().list()
-                    .setQ("name = 'showcase_database_backup.db' and trashed = false and 'appDataFolder' in parents")
+                val backupFileType = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this@ImportActivity).getString("backup_file_type", "DB")
+                val preferZip = backupFileType == "ZIP (Complete App Data)" || backupFileType == "ZIP"
+                val primaryName = if (preferZip) "showcase_app_data_backup.zip" else "showcase_database_backup.db"
+                val fallbackName = if (preferZip) "showcase_database_backup.db" else "showcase_app_data_backup.zip"
+
+                var result = driveService.files().list()
+                    .setQ("name = '$primaryName' and trashed = false and 'appDataFolder' in parents")
                     .setSpaces("appDataFolder")
                     .execute()
-                val files = result.files
+                var files = result.files
+                var matchedName = primaryName
+
+                if (files.isNullOrEmpty()) {
+                    result = driveService.files().list()
+                        .setQ("name = '$fallbackName' and trashed = false and 'appDataFolder' in parents")
+                        .setSpaces("appDataFolder")
+                        .execute()
+                    files = result.files
+                    matchedName = fallbackName
+                }
 
                 if (files != null && files.isNotEmpty()) {
                     val fileId = files[0].id
+                    val isZip = matchedName.endsWith(".zip", true)
+                    val tempDriveFile = File(cacheDir, matchedName)
 
-                    // Download the file
-                    val outputStream = FileOutputStream(File(cacheDir, "showcase_database_backup.db"))
-                    val request = driveService.files().get(fileId)
+                    try {
+                        // Download the file
+                        FileOutputStream(tempDriveFile).use { outputStream ->
+                            val request = driveService.files().get(fileId)
 
-                    // Set up a progress listener
-                    request.mediaHttpDownloader.setProgressListener { downloader ->
-                        val progress = (downloader.progress * 100).toInt()
-                        CoroutineScope(Dispatchers.Main).launch {
-                            binding.progressIndicator.visibility = View.VISIBLE
-                            binding.progressIndicator.progress = progress
+                            // Set up a progress listener
+                            request.mediaHttpDownloader.setProgressListener { downloader ->
+                                val progress = (downloader.progress * 100).toInt()
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    binding.progressIndicator.visibility = View.VISIBLE
+                                    binding.progressIndicator.progress = progress
+                                }
+                            }
+
+                            request.executeMediaAndDownloadTo(outputStream)
                         }
-                    }
 
-                    request.executeMediaAndDownloadTo(outputStream)
-                    outputStream.close()
+                        if (isZip) {
+                            tempDriveFile.inputStream().use { input ->
+                                com.wirelessalien.android.moviedb.helper.AppDataZipHelper.importAppDataFromZip(applicationContext, input)
+                            }
+                        } else {
+                            val dbPath = getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
+                            val dbFile = File(dbPath)
+                            val totalSize = tempDriveFile.length()
+                            var bytesCopied: Long = 0
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var bytesRead: Int
 
-                    val dbFile = File(getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath)
-                    val inputStream: InputStream = File(cacheDir, "showcase_database_backup.db").inputStream()
-                    val dbOutputStream = FileOutputStream(dbFile)
+                            tempDriveFile.inputStream().use { inputStream ->
+                                FileOutputStream(dbFile).use { dbOutputStream ->
+                                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                                        dbOutputStream.write(buffer, 0, bytesRead)
+                                        bytesCopied += bytesRead
+                                        if (totalSize > 0) {
+                                            val progress = (bytesCopied * 100 / totalSize).toInt()
+                                            withContext(Dispatchers.Main) {
+                                                binding.progressIndicator.visibility = View.VISIBLE
+                                                binding.progressIndicator.progress = progress
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            File("$dbPath-wal").delete()
+                            File("$dbPath-shm").delete()
+                            File("$dbPath-journal").delete()
+                        }
 
-                    val totalSize = inputStream.available().toLong()
-                    var bytesCopied: Long = 0
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var bytesRead: Int
-
-                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                        dbOutputStream.write(buffer, 0, bytesRead)
-                        bytesCopied += bytesRead
-                        val progress = (bytesCopied * 100 / totalSize).toInt()
                         withContext(Dispatchers.Main) {
-                            binding.progressIndicator.visibility = View.VISIBLE
-                            binding.progressIndicator.progress = progress
+                            binding.progressIndicator.visibility = View.GONE
+                            fetchEpisodeDataAfterImport(isFullAppData = isZip)
                         }
-                    }
-
-                    inputStream.close()
-                    dbOutputStream.close()
-
-                    withContext(Dispatchers.Main) {
-                        binding.progressIndicator.visibility = View.GONE
-                        fetchEpisodeDataAfterImport()
+                    } finally {
+                        tempDriveFile.delete()
                     }
                 } else {
                     withContext(Dispatchers.Main) {

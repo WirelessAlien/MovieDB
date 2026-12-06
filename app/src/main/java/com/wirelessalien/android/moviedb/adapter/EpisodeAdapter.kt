@@ -759,11 +759,12 @@ class EpisodeAdapter(
                     response.close()
                     if (isSuccess) {
                         CoroutineScope(Dispatchers.IO).launch {
-                            val simklDb = SimklDatabaseHelper(context)
-                            if (currentlyWatched) {
-                                simklDb.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
-                            } else {
-                                simklDb.addEpisodeToWatched(0, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                if (currentlyWatched) {
+                                    simklDb.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
+                                } else {
+                                    simklDb.addEpisodeToWatched(0, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                                }
                             }
                             if (!currentlyWatched) {
                                 addItemtoTmdb()
@@ -775,16 +776,12 @@ class EpisodeAdapter(
                         if (isSuccess) {
                             if (currentlyWatched) {
                                 simklWatchedEpisodes.remove(episode.episodeNumber)
-                                holder.binding.btnSimklWatched.icon = AppCompatResources.getDrawable(
-                                    context,
-                                    R.drawable.ic_visibility
-                                )
                             } else {
                                 simklWatchedEpisodes.add(episode.episodeNumber)
-                                holder.binding.btnSimklWatched.icon = AppCompatResources.getDrawable(
-                                    context,
-                                    R.drawable.ic_done_2
-                                )
+                            }
+                            val adapterPos = holder.bindingAdapterPosition
+                            if (adapterPos != RecyclerView.NO_POSITION) {
+                                notifyItemChanged(adapterPos)
                             }
                             Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
                         } else {

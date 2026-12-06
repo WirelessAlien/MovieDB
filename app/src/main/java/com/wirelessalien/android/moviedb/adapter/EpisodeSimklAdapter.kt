@@ -148,17 +148,18 @@ class EpisodeSimklAdapter(
                     response.close()
                     if (isSuccess) {
                         CoroutineScope(Dispatchers.IO).launch {
-                            val db = SimklDatabaseHelper(context)
-                            if (endpoint == "sync/history") {
-                                db.addEpisodeToWatched(
-                                    simklId,
-                                    tvShowId,
-                                    seasonNumber,
-                                    episodeNumber,
-                                    currentDateTime
-                                )
-                            } else {
-                                db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
+                            SimklDatabaseHelper(context).use { db ->
+                                if (endpoint == "sync/history") {
+                                    db.addEpisodeToWatched(
+                                        simklId,
+                                        tvShowId,
+                                        seasonNumber,
+                                        episodeNumber,
+                                        currentDateTime
+                                    )
+                                } else {
+                                    db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
+                                }
                             }
                         }
                     }
@@ -168,10 +169,12 @@ class EpisodeSimklAdapter(
                                 if (!watchedEpisodes.contains(episodeNumber)) {
                                     watchedEpisodes.add(episodeNumber)
                                 }
-                                holder.episodeStatusButton.setImageResource(R.drawable.ic_done_2)
                             } else {
                                 watchedEpisodes.remove(episodeNumber)
-                                holder.episodeStatusButton.setImageResource(R.drawable.ic_close)
+                            }
+                            val adapterPos = holder.bindingAdapterPosition
+                            if (adapterPos != RecyclerView.NO_POSITION) {
+                                notifyItemChanged(adapterPos)
                             }
                             listener.onEpisodeWatchedStatusChanged(
                                 tvShowId,

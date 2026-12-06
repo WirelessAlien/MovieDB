@@ -66,11 +66,6 @@ class SimklDatabaseHelper(context: Context) :
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_simkl_items_tmdb_type ON $TABLE_ITEMS ($COL_TMDB, $COL_TYPE)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_simkl_items_status ON $TABLE_ITEMS ($COL_STATUS)")
             } catch (_: Exception) {}
-        } else {
-            db.execSQL("DROP TABLE IF EXISTS $TABLE_SYNC_ACTIVITIES")
-            db.execSQL("DROP TABLE IF EXISTS $TABLE_ITEMS")
-            db.execSQL("DROP TABLE IF EXISTS $TABLE_SEASON_EPISODE_WATCHED")
-            onCreate(db)
         }
     }
 
@@ -154,71 +149,78 @@ class SimklDatabaseHelper(context: Context) :
         }
     }
 
+    @Synchronized
     fun upsertItem(values: ContentValues) {
         val db = writableDatabase
-        val simklId = values.getAsInteger(COL_SIMKL_ID) ?: 0
-        val tmdbId = values.getAsInteger(COL_TMDB) ?: 0
-        val type = values.getAsString(COL_TYPE) ?: ""
+        db.beginTransaction()
+        try {
+            val simklId = values.getAsInteger(COL_SIMKL_ID) ?: 0
+            val tmdbId = values.getAsInteger(COL_TMDB) ?: 0
+            val type = values.getAsString(COL_TYPE) ?: ""
 
-        var existingId: Long? = null
-        var existingRating: Int? = null
-        var existingRatedAt: String? = null
-        var existingStatus: String? = null
+            var existingId: Long? = null
+            var existingRating: Int? = null
+            var existingRatedAt: String? = null
+            var existingStatus: String? = null
 
-        if (simklId > 0 && type.isNotEmpty()) {
-            db.query(
-                TABLE_ITEMS,
-                arrayOf(COL_ID, COL_USER_RATING, COL_RATED_AT, COL_STATUS),
-                "$COL_SIMKL_ID = ? AND $COL_TYPE = ?",
-                arrayOf(simklId.toString(), type),
-                null, null, null
-            ).use { cursor ->
-                if (cursor.moveToFirst()) {
-                    existingId = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID))
-                    existingRating = cursor.getInt(cursor.getColumnIndexOrThrow(COL_USER_RATING))
-                    existingRatedAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_RATED_AT))
-                    existingStatus = cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
-                }
-            }
-        }
-
-        if (existingId == null && tmdbId > 0) {
-            val typeFilter = if (type == "movie") {
-                "$COL_TMDB = ? AND $COL_TYPE = 'movie'"
-            } else {
-                "$COL_TMDB = ? AND ($COL_TYPE = 'show' OR $COL_TYPE = 'anime')"
-            }
-            db.query(
-                TABLE_ITEMS,
-                arrayOf(COL_ID, COL_USER_RATING, COL_RATED_AT, COL_STATUS),
-                typeFilter,
-                arrayOf(tmdbId.toString()),
-                null, null, null
-            ).use { cursor ->
-                if (cursor.moveToFirst()) {
-                    existingId = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID))
-                    existingRating = cursor.getInt(cursor.getColumnIndexOrThrow(COL_USER_RATING))
-                    existingRatedAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_RATED_AT))
-                    existingStatus = cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
-                }
-            }
-        }
-
-        if (existingId != null) {
-            if (!values.containsKey(COL_USER_RATING) || (values.getAsInteger(COL_USER_RATING) ?: 0) == 0) {
-                if ((existingRating ?: 0) > 0) {
-                    values.put(COL_USER_RATING, existingRating)
-                    if (!values.containsKey(COL_RATED_AT) && existingRatedAt != null) {
-                        values.put(COL_RATED_AT, existingRatedAt)
+            if (simklId > 0 && type.isNotEmpty()) {
+                db.query(
+                    TABLE_ITEMS,
+                    arrayOf(COL_ID, COL_USER_RATING, COL_RATED_AT, COL_STATUS),
+                    "$COL_SIMKL_ID = ? AND $COL_TYPE = ?",
+                    arrayOf(simklId.toString(), type),
+                    null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        existingId = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID))
+                        existingRating = cursor.getInt(cursor.getColumnIndexOrThrow(COL_USER_RATING))
+                        existingRatedAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_RATED_AT))
+                        existingStatus = cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
                     }
                 }
             }
-            if (!values.containsKey(COL_STATUS) && existingStatus != null) {
-                values.put(COL_STATUS, existingStatus)
+
+            if (existingId == null && tmdbId > 0) {
+                val typeFilter = if (type == "movie") {
+                    "$COL_TMDB = ? AND $COL_TYPE = 'movie'"
+                } else {
+                    "$COL_TMDB = ? AND ($COL_TYPE = 'show' OR $COL_TYPE = 'anime')"
+                }
+                db.query(
+                    TABLE_ITEMS,
+                    arrayOf(COL_ID, COL_USER_RATING, COL_RATED_AT, COL_STATUS),
+                    typeFilter,
+                    arrayOf(tmdbId.toString()),
+                    null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        existingId = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID))
+                        existingRating = cursor.getInt(cursor.getColumnIndexOrThrow(COL_USER_RATING))
+                        existingRatedAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_RATED_AT))
+                        existingStatus = cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
+                    }
+                }
             }
-            db.update(TABLE_ITEMS, values, "$COL_ID = ?", arrayOf(existingId.toString()))
-        } else {
-            db.insertWithOnConflict(TABLE_ITEMS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+
+            if (existingId != null) {
+                if (!values.containsKey(COL_USER_RATING) || (values.getAsInteger(COL_USER_RATING) ?: 0) == 0) {
+                    if ((existingRating ?: 0) > 0) {
+                        values.put(COL_USER_RATING, existingRating)
+                        if (!values.containsKey(COL_RATED_AT) && existingRatedAt != null) {
+                            values.put(COL_RATED_AT, existingRatedAt)
+                        }
+                    }
+                }
+                if (!values.containsKey(COL_STATUS) && existingStatus != null) {
+                    values.put(COL_STATUS, existingStatus)
+                }
+                db.update(TABLE_ITEMS, values, "$COL_ID = ?", arrayOf(existingId.toString()))
+            } else {
+                db.insertWithOnConflict(TABLE_ITEMS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
     }
 
@@ -366,7 +368,24 @@ class SimklDatabaseHelper(context: Context) :
         status: String,
         timestamp: String?
     ) {
-        val normalizedType = if (type == "movie") "movie" else "show"
+        var normalizedType = when (type) {
+            "movie" -> "movie"
+            "anime" -> "anime"
+            else -> "show"
+        }
+        if (normalizedType == "show" && tmdbId > 0) {
+            readableDatabase.query(
+                TABLE_ITEMS,
+                arrayOf(COL_TYPE),
+                "$COL_TMDB = ? AND ($COL_TYPE = 'show' OR $COL_TYPE = 'anime')",
+                arrayOf(tmdbId.toString()),
+                null, null, null
+            ).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    normalizedType = cursor.getString(cursor.getColumnIndexOrThrow(COL_TYPE)) ?: "show"
+                }
+            }
+        }
         val values = ContentValues().apply {
             put(COL_TMDB, tmdbId)
             put(COL_TYPE, normalizedType)
@@ -401,7 +420,24 @@ class SimklDatabaseHelper(context: Context) :
         rating: Int,
         ratedAt: String?
     ) {
-        val normalizedType = if (type == "movie") "movie" else "show"
+        var normalizedType = when (type) {
+            "movie" -> "movie"
+            "anime" -> "anime"
+            else -> "show"
+        }
+        if (normalizedType == "show" && tmdbId > 0) {
+            readableDatabase.query(
+                TABLE_ITEMS,
+                arrayOf(COL_TYPE),
+                "$COL_TMDB = ? AND ($COL_TYPE = 'show' OR $COL_TYPE = 'anime')",
+                arrayOf(tmdbId.toString()),
+                null, null, null
+            ).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    normalizedType = cursor.getString(cursor.getColumnIndexOrThrow(COL_TYPE)) ?: "show"
+                }
+            }
+        }
         val values = ContentValues().apply {
             put(COL_TMDB, tmdbId)
             put(COL_TYPE, normalizedType)

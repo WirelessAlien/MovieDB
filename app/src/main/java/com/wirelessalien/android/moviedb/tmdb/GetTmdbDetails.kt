@@ -131,52 +131,56 @@ class GetTmdbDetails(private val context: Context, private val tmdbApiKey: Strin
             val tmdbDbHelper = TmdbDetailsDatabaseHelper(context)
             val tmdbDb = tmdbDbHelper.readableDatabase
 
-            val cursor = simklDb.query(
-                SimklDatabaseHelper.TABLE_ITEMS,
-                arrayOf(SimklDatabaseHelper.COL_TMDB, SimklDatabaseHelper.COL_TYPE),
-                "${SimklDatabaseHelper.COL_TMDB} IS NOT NULL AND ${SimklDatabaseHelper.COL_TMDB} > 0",
-                null, null, null, null
-            )
+            try {
+                val cursor = simklDb.query(
+                    SimklDatabaseHelper.TABLE_ITEMS,
+                    arrayOf(SimklDatabaseHelper.COL_TMDB, SimklDatabaseHelper.COL_TYPE),
+                    "${SimklDatabaseHelper.COL_TMDB} IS NOT NULL AND ${SimklDatabaseHelper.COL_TMDB} > 0",
+                    null, null, null, null
+                )
 
-            val totalItems = cursor.count
-            var processedItems = 0
+                val totalItems = cursor.count
+                var processedItems = 0
 
-            while (cursor.moveToNext()) {
-                val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TMDB))
-                val rawType = cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TYPE)) ?: "show"
-                val tmdbType = if (rawType == "movie") "movie" else "show"
+                while (cursor.moveToNext()) {
+                    val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TMDB))
+                    val rawType = cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TYPE)) ?: "show"
+                    val tmdbType = if (rawType == "movie") "movie" else "show"
 
-                if (tmdbId > 0) {
-                    val tmdbCursor = tmdbDb.query(
-                        TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
-                        arrayOf(TmdbDetailsDatabaseHelper.COL_ID),
-                        "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ? AND ${TmdbDetailsDatabaseHelper.COL_TYPE} = ?",
-                        arrayOf(tmdbId.toString(), tmdbType),
-                        null, null, null
-                    )
+                    if (tmdbId > 0) {
+                        val tmdbCursor = tmdbDb.query(
+                            TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
+                            arrayOf(TmdbDetailsDatabaseHelper.COL_ID),
+                            "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ? AND ${TmdbDetailsDatabaseHelper.COL_TYPE} = ?",
+                            arrayOf(tmdbId.toString(), tmdbType),
+                            null, null, null
+                        )
 
-                    if (!tmdbCursor.moveToFirst()) {
-                        try {
-                            rateLimiter.acquire()
-                            val tmdbDetails = fetchTmdbDetails(tmdbId, tmdbType)
-                            saveTmdbDetailsToDb(tmdbDetails)
-                        } catch (e: Exception) {
-                            Log.e("GetTmdbDetails", "Failed to fetch/save Simkl TMDB details for ID $tmdbId ($tmdbType): ${e.message}")
+                        if (!tmdbCursor.moveToFirst()) {
+                            try {
+                                rateLimiter.acquire()
+                                val tmdbDetails = fetchTmdbDetails(tmdbId, tmdbType)
+                                saveTmdbDetailsToDb(tmdbDetails)
+                            } catch (e: Exception) {
+                                Log.e("GetTmdbDetails", "Failed to fetch/save Simkl TMDB details for ID $tmdbId ($tmdbType): ${e.message}")
+                            }
                         }
+                        tmdbCursor.close()
                     }
-                    tmdbCursor.close()
+
+                    processedItems++
+                    val progress = if (totalItems > 0) (processedItems * 100) / totalItems else 100
+                    updateProgress(
+                        context.getString(R.string.fetching_item_of, processedItems, totalItems),
+                        progress
+                    )
                 }
 
-                processedItems++
-                val progress = if (totalItems > 0) (processedItems * 100) / totalItems else 100
-                updateProgress(
-                    context.getString(R.string.fetching_item_of, processedItems, totalItems),
-                    progress
-                )
+                cursor.close()
+            } finally {
+                simklDbHelper.close()
+                tmdbDbHelper.close()
             }
-
-            cursor.close()
-            tmdbDb.close()
         }
     }
 

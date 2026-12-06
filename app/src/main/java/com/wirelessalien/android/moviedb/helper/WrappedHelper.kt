@@ -71,13 +71,14 @@ data class WrappedData(
 
 class WrappedHelper(private val context: Context) {
     private val dbHelper = MovieDatabaseHelper(context)
-    private val standardFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    private val standardFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val displayFormat = SimpleDateFormat("MMM d", Locale.getDefault())
 
     fun calculateWrappedData(year: Int): WrappedData? {
+        try {
         val db = dbHelper.readableDatabase
         val startOfYear = "$year-01-01"
-        val endOfYear = "$year-12-31"
+        val nextYearStart = "${year + 1}-01-01"
 
         // 1. Movies Watched in Year
         val movieQuery = """
@@ -91,7 +92,7 @@ class WrappedHelper(private val context: Context) {
             FROM ${MovieDatabaseHelper.TABLE_MOVIES}
             WHERE ${MovieDatabaseHelper.COLUMN_MOVIE} = 1 
               AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} >= ? 
-              AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} <= ?
+              AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} < ?
         """
         
         // 2. Episodes Watched in Year
@@ -106,12 +107,13 @@ class WrappedHelper(private val context: Context) {
             FROM ${MovieDatabaseHelper.TABLE_EPISODES} e
             INNER JOIN ${MovieDatabaseHelper.TABLE_MOVIES} m 
               ON e.${MovieDatabaseHelper.COLUMN_MOVIES_ID} = m.${MovieDatabaseHelper.COLUMN_MOVIES_ID}
+              AND m.${MovieDatabaseHelper.COLUMN_MOVIE} = 0
             WHERE e.${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} >= ? 
-              AND e.${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} <= ?
+              AND e.${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} < ?
         """
 
-        val movieCursor = db.rawQuery(movieQuery, arrayOf(startOfYear, endOfYear))
-        val episodeCursor = db.rawQuery(episodeQuery, arrayOf(startOfYear, endOfYear))
+        val movieCursor = db.rawQuery(movieQuery, arrayOf(startOfYear, nextYearStart))
+        val episodeCursor = db.rawQuery(episodeQuery, arrayOf(startOfYear, nextYearStart))
 
         val watchedShowIds = mutableSetOf<Int>()
         val totalMovies = movieCursor.count
@@ -241,6 +243,11 @@ class WrappedHelper(private val context: Context) {
         }
         
         val topRatedItems = allRatedTitles.sortedByDescending { it.rating }.distinctBy { it.title }.take(5)
+        val effectiveLowestRatedTitle = if (ratedCount > 1 && lowestRating < (topRatedItems.firstOrNull()?.rating ?: Float.MAX_VALUE)) {
+            lowestRatedTitle
+        } else {
+            null
+        }
         
         val firstEvent = watchEvents.firstOrNull()
         val firstTitle = firstEvent?.title ?: ""
@@ -286,10 +293,10 @@ class WrappedHelper(private val context: Context) {
         if (totalMovies == 0 && totalEpisodes == 0) {
             personaBadge = "The Ghost"
             personaDescription = "You didn't watch anything this year!"
-        } else if (averageRating > 0 && averageRating < 3.0f && ratedCount > (totalMovies + totalEpisodes) * 0.2) {
+        } else if (averageRating > 0 && averageRating < 5.5f && ratedCount > (totalMovies + totalEpisodes) * 0.2) {
             personaBadge = "The Critic"
             personaDescription = "High percentage of low ratings. Tough crowd!"
-        } else if (averageRating >= 4.5f && ratedCount > (totalMovies + totalEpisodes) * 0.2) {
+        } else if (averageRating >= 8.5f && ratedCount > (totalMovies + totalEpisodes) * 0.2) {
             personaBadge = "The Easy Pleaser"
             personaDescription = "You find the good in everything you watch."
         } else if (topGenres.isNotEmpty() && genreCounts[topGenres.first().first] ?: 0 > (totalMovies + totalShows) * 0.5) {
@@ -313,7 +320,7 @@ class WrappedHelper(private val context: Context) {
             averageRating = averageRating,
             ratedCount = ratedCount,
             topRatedTitleIds = topRatedItems,
-            lowestRatedTitle = lowestRatedTitle,
+            lowestRatedTitle = effectiveLowestRatedTitle,
             firstTitle = firstTitle,
             firstDate = firstDate,
             firstPosterPath = firstPosterPath,
@@ -337,6 +344,9 @@ class WrappedHelper(private val context: Context) {
             personaBadge = personaBadge,
             personaDescription = personaDescription
         )
+        } finally {
+            dbHelper.close()
+        }
     }
 
     private fun processDateStats(
@@ -367,30 +377,34 @@ class WrappedHelper(private val context: Context) {
     }
     
     fun hasDataForYear(year: Int): Boolean {
-        val db = dbHelper.readableDatabase
-        val startOfYear = "$year-01-01"
-        val endOfYear = "$year-12-31"
-        
-        val movieQuery = """
-            SELECT COUNT(*) FROM ${MovieDatabaseHelper.TABLE_MOVIES}
-            WHERE ${MovieDatabaseHelper.COLUMN_MOVIE} = 1 
-              AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} >= ? 
-              AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} <= ?
-        """
-        
-        val episodeQuery = """
-            SELECT COUNT(*) FROM ${MovieDatabaseHelper.TABLE_EPISODES}
-            WHERE ${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} >= ? 
-              AND ${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} <= ?
-        """
-        
-        var count = 0
-        db.rawQuery(movieQuery, arrayOf(startOfYear, endOfYear)).use { cursor ->
-            if (cursor.moveToFirst()) count += cursor.getInt(0)
+        try {
+            val db = dbHelper.readableDatabase
+            val startOfYear = "$year-01-01"
+            val nextYearStart = "${year + 1}-01-01"
+            
+            val movieQuery = """
+                SELECT COUNT(*) FROM ${MovieDatabaseHelper.TABLE_MOVIES}
+                WHERE ${MovieDatabaseHelper.COLUMN_MOVIE} = 1 
+                  AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} >= ? 
+                  AND ${MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE} < ?
+            """
+            
+            val episodeQuery = """
+                SELECT COUNT(*) FROM ${MovieDatabaseHelper.TABLE_EPISODES}
+                WHERE ${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} >= ? 
+                  AND ${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} < ?
+            """
+            
+            var count = 0
+            db.rawQuery(movieQuery, arrayOf(startOfYear, nextYearStart)).use { cursor ->
+                if (cursor.moveToFirst()) count += cursor.getInt(0)
+            }
+            db.rawQuery(episodeQuery, arrayOf(startOfYear, nextYearStart)).use { cursor ->
+                if (cursor.moveToFirst()) count += cursor.getInt(0)
+            }
+            return count > 0
+        } finally {
+            dbHelper.close()
         }
-        db.rawQuery(episodeQuery, arrayOf(startOfYear, endOfYear)).use { cursor ->
-            if (cursor.moveToFirst()) count += cursor.getInt(0)
-        }
-        return count > 0
     }
 }

@@ -98,8 +98,16 @@ class ShowSimklAdapter(
         override fun getNewListSize(): Int = newList.size
 
         override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
-            return oldList[oldItemPosition].optString("auto_id") ==
-                newList[newItemPosition].optString("auto_id")
+            val oldItem = oldList[oldItemPosition]
+            val newItem = newList[newItemPosition]
+            val oldAutoId = oldItem.optString("auto_id")
+            val newAutoId = newItem.optString("auto_id")
+            if (oldAutoId.isNotEmpty() && newAutoId.isNotEmpty()) {
+                return oldAutoId == newAutoId
+            }
+            return oldItem.optInt("simkl_id", -1) == newItem.optInt("simkl_id", -1) &&
+                oldItem.optInt("id", -1) == newItem.optInt("id", -1) &&
+                oldItem.optString("type") == newItem.optString("type")
         }
 
         override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
@@ -603,7 +611,7 @@ class ShowSimklAdapter(
             if (it.chipEpS.text == "S${seasonNumber}:E${episodeNumber}") {
                 it.addToWatched.icon = AppCompatResources.getDrawable(
                     context,
-                    if (isWatched) R.drawable.ic_close else R.drawable.ic_done_2
+                    if (isWatched) R.drawable.ic_done_2 else R.drawable.ic_close
                 )
             }
         }
@@ -689,8 +697,9 @@ class ShowSimklAdapter(
                 val request = Request.Builder()
                     .url("https://api.themoviedb.org/3/tv/$seriesId/season/$seasonNumber/episode/$episodeNumber?api_key=$apiKey")
                     .build()
-                val response = client.newCall(request).execute()
-                val jsonResponse = response.body?.string()?.let { JSONObject(it) }
+                val jsonResponse = client.newCall(request).execute().use { response ->
+                    response.body?.string()?.let { JSONObject(it) }
+                }
 
                 if (jsonResponse != null) {
                     val name = jsonResponse.optString("name", "N/A")

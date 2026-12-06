@@ -668,6 +668,9 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                             dst.transferFrom(src, 0, src.size())
                             src.close()
                             dst.close()
+                            File("$currentDBPath-wal").delete()
+                            File("$currentDBPath-shm").delete()
+                            File("$currentDBPath-journal").delete()
                             withContext(Dispatchers.Main) {
                                 progressDialog.dismiss()
                                 // Delegate to listener to handle success properly in activity

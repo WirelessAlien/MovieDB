@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 
 class SimklSyncService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.IO)
+    private val activeSyncCount = java.util.concurrent.atomic.AtomicInteger(0)
     private var getSimklSyncData: GetSimklSyncData? = null
 
     companion object {
@@ -67,6 +68,16 @@ class SimklSyncService : Service() {
                 startForegroundService(accessToken, clientId, tmdbApi, forceFullSync)
             }
             ACTION_STOP_SERVICE -> stopSelf()
+            else -> {
+                val fallbackNotification = NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setContentTitle(getString(R.string.refresh))
+                    .setSmallIcon(R.drawable.ic_refresh)
+                    .build()
+                startForeground(NOTIFICATION_ID, fallbackNotification)
+                if (activeSyncCount.get() == 0) {
+                    stopSelf()
+                }
+            }
         }
         return START_NOT_STICKY
     }
@@ -98,6 +109,7 @@ class SimklSyncService : Service() {
 
         startForeground(NOTIFICATION_ID, initialNotification)
 
+        activeSyncCount.incrementAndGet()
         getSimklSyncData = GetSimklSyncData(this, accessToken, clientId)
 
         serviceScope.launch {
@@ -115,11 +127,13 @@ class SimklSyncService : Service() {
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
-                val intent = Intent(ACTION_SERVICE_COMPLETED).apply {
-                    setPackage(packageName)
+                if (activeSyncCount.decrementAndGet() <= 0) {
+                    val intent = Intent(ACTION_SERVICE_COMPLETED).apply {
+                        setPackage(packageName)
+                    }
+                    sendBroadcast(intent)
+                    stopSelf()
                 }
-                sendBroadcast(intent)
-                stopSelf()
             }
         }
     }

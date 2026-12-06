@@ -195,42 +195,46 @@ class EpisodeTraktAdapter(
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (response.isSuccessful) {
-                    CoroutineScope(Dispatchers.IO).launch {
-                        val dbHelper = TraktDatabaseHelper(context)
-                        val traktId = showData.optInt("trakt_id", -1)
-                        val tmdbId = showData.optInt("id", -1)
+                response.use {
+                    if (it.isSuccessful) {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            TraktDatabaseHelper(context).use { dbHelper ->
+                                val traktId = showData.optInt("trakt_id", -1)
+                                val tmdbId = showData.optInt("id", -1)
 
-                        if (endpoint == "sync/history") {
-                            val values = ContentValues().apply {
-                                put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, traktId)
-                                put(TraktDatabaseHelper.COL_SHOW_TMDB_ID, showData.optInt("id", -1))
-                                put(TraktDatabaseHelper.COL_SEASON_NUMBER, seasonNumber)
-                                put(TraktDatabaseHelper.COL_EPISODE_NUMBER, episodeNumber)
-                                put(TraktDatabaseHelper.COL_LAST_WATCHED_AT, currentTime)
+                                if (endpoint == "sync/history") {
+                                    val values = ContentValues().apply {
+                                        put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, traktId)
+                                        put(TraktDatabaseHelper.COL_SHOW_TMDB_ID, showData.optInt("id", -1))
+                                        put(TraktDatabaseHelper.COL_SEASON_NUMBER, seasonNumber)
+                                        put(TraktDatabaseHelper.COL_EPISODE_NUMBER, episodeNumber)
+                                        put(TraktDatabaseHelper.COL_LAST_WATCHED_AT, currentTime)
+                                    }
+                                    dbHelper.insertSeasonEpisodeWatchedData(values)
+                                    dbHelper.addEpisodeToHistory(showData.optString("show_title", "NULL"), traktId, showData.optInt("id", -1), "episode", seasonNumber, episodeNumber, currentTime)
+                                } else if (endpoint == "sync/history/remove") {
+                                    dbHelper.removeEpisodeFromWatched(tmdbId, seasonNumber, episodeNumber)
+                                    dbHelper.removeEpisodeFromHistory(tmdbId, seasonNumber, episodeNumber)
+                                }
                             }
-                            dbHelper.insertSeasonEpisodeWatchedData(values)
-                            dbHelper.addEpisodeToHistory(showData.optString("show_title", "NULL"), traktId, showData.optInt("id", -1), "episode", seasonNumber, episodeNumber, currentTime)
-                        } else if (endpoint == "sync/history/remove") {
-                            dbHelper.removeEpisodeFromWatched(tmdbId, seasonNumber, episodeNumber)
-                            dbHelper.removeEpisodeFromHistory(tmdbId, seasonNumber, episodeNumber)
-                        }
 
-                        withContext(Dispatchers.Main) {
-                            if (endpoint == "sync/history") {
-                                watchedEpisodes.add(episodeNumber)
-                                holder.episodeStatusButton.setImageResource(R.drawable.ic_done_2)
-                            } else if (endpoint == "sync/history/remove") {
-                                watchedEpisodes.remove(episodeNumber)
-                                holder.episodeStatusButton.setImageResource(R.drawable.ic_close)
+                            withContext(Dispatchers.Main) {
+                                if (endpoint == "sync/history") {
+                                    watchedEpisodes.add(episodeNumber)
+                                    holder.episodeStatusButton.setImageResource(R.drawable.ic_done_2)
+                                } else if (endpoint == "sync/history/remove") {
+                                    watchedEpisodes.remove(episodeNumber)
+                                    holder.episodeStatusButton.setImageResource(R.drawable.ic_close)
+                                }
+                                listener.onEpisodeWatchedStatusChanged(showData.optInt("id"), seasonNumber, episodeNumber, isWatched)
+                                Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
                             }
-                            listener.onEpisodeWatchedStatusChanged(showData.optInt("id"), seasonNumber, episodeNumber, isWatched)
-                            Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
                         }
-                    }
-                } else {
-                    Handler(Looper.getMainLooper()).post {
-                        Toast.makeText(context, response.message, Toast.LENGTH_SHORT).show()
+                    } else {
+                        val msg = it.message
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }

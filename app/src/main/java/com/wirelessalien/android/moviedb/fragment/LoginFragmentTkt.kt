@@ -144,6 +144,11 @@ class LoginFragmentTkt : BottomSheetDialogFragment() {
     }
 
     private fun redirectToTraktAuthorization() {
+        val currentClientId = clientId
+        if (currentClientId.isNullOrEmpty()) {
+            android.widget.Toast.makeText(context, R.string.login_failed, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         dismiss()
         val codeVerifier = generateRandomUrlSafeString(64)
         val codeChallenge = computeCodeChallengeS256(codeVerifier)
@@ -155,7 +160,7 @@ class LoginFragmentTkt : BottomSheetDialogFragment() {
             .apply()
 
         val redirectUri = "trakt.wirelessalien.showcase://callback"
-        val authUrl = "https://trakt.tv/oauth/authorize?response_type=code&client_id=$clientId&redirect_uri=$redirectUri&state=$state&code_challenge=$codeChallenge&code_challenge_method=S256"
+        val authUrl = "https://trakt.tv/oauth/authorize?response_type=code&client_id=$currentClientId&redirect_uri=$redirectUri&state=$state&code_challenge=$codeChallenge&code_challenge_method=S256"
 
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
         startActivity(intent)
