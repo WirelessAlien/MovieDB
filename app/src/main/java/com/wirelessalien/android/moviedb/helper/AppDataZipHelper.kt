@@ -61,6 +61,63 @@ object AppDataZipHelper {
         return baseFile.exists() && isSqliteDatabaseFile(baseFile)
     }
 
+    private val sensitivePrefKeys = setOf(
+        "trakt_access_token",
+        "trakt_refresh_token",
+        "token_expires_in",
+        "token_created_at",
+        "trakt_code_verifier",
+        "trakt_oauth_state",
+        "simkl_access_token",
+        "simkl_refresh_token",
+        "simkl_token_expires_in",
+        "simkl_token_created_at",
+        "simkl_code_verifier",
+        "simkl_oauth_state",
+        "access_token",
+        "session_id",
+        "account_id",
+        "google_email",
+        "db_backup_directory",
+        "db_export_directory"
+    )
+
+    private fun writeSanitizedSharedPrefsToZip(
+        file: File,
+        relativePath: String,
+        zipOut: ZipOutputStream
+    ) {
+        zipOut.putNextEntry(ZipEntry(relativePath))
+        try {
+            val docBuilder = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            val doc = FileInputStream(file).use { fis -> docBuilder.parse(fis) }
+            val root = doc.documentElement
+            if (root != null) {
+                val children = root.childNodes
+                for (i in children.length - 1 downTo 0) {
+                    val node = children.item(i)
+                    if (node.nodeType == org.w3c.dom.Node.ELEMENT_NODE) {
+                        val nameAttr = (node as org.w3c.dom.Element).getAttribute("name")
+                        if (nameAttr in sensitivePrefKeys) {
+                            root.removeChild(node)
+                        }
+                    }
+                }
+            }
+            val transformer = javax.xml.transform.TransformerFactory.newInstance().newTransformer()
+            transformer.transform(
+                javax.xml.transform.dom.DOMSource(doc),
+                javax.xml.transform.stream.StreamResult(zipOut)
+            )
+        } catch (_: Exception) {
+            FileInputStream(file).use { fis ->
+                fis.copyTo(zipOut)
+            }
+        } finally {
+            zipOut.closeEntry()
+        }
+    }
+
     fun checkpointDatabase(dbFile: File) {
         if (!dbFile.exists()) return
         try {
@@ -146,6 +203,8 @@ object AppDataZipHelper {
                         try {
                             if (dirName == "databases" && isSqliteDatabaseFile(file)) {
                                 writeSqliteSnapshotToZip(context, file, relativePath, zipOut)
+                            } else if (dirName == "shared_prefs" && file.extension.equals("xml", ignoreCase = true)) {
+                                writeSanitizedSharedPrefsToZip(file, relativePath, zipOut)
                             } else {
                                 zipOut.putNextEntry(ZipEntry(relativePath))
                                 FileInputStream(file).use { fis ->
