@@ -965,6 +965,13 @@
     <string name="wrapped_promo_message">Take a look back at your movie and TV show watching statistics for the year.</string>
     <string name="wrapped_promo_open">Open</string>
     <string name="wrapped_promo_dismiss">Dismiss</string>
+    <string name="wrapped_card_title">Your %d Wrapped is ready</string>
+    <string name="wrapped_card_subtitle">Tap to explore your watching highlights</string>
+    <string name="wrapped_card_close_desc">Dismiss Wrapped card</string>
+    <string name="wrapped_dismiss_dialog_title">Hide Year Wrapped card?</string>
+    <string name="wrapped_dismiss_dialog_message">You can still access your Year Wrapped anytime from the menu in the Saved tab.</string>
+    <string name="wrapped_dismiss_confirm">Remove</string>
+    <string name="wrapped_dismiss_cancel">Cancel</string>
     <string name="wrapped_slide1_title">The Volume</string>
     <string name="wrapped_slide2_title">Genre DNA</string>
     <string name="wrapped_slide3_title">Hall of Fame</string>

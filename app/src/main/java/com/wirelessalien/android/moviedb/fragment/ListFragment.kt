@@ -259,12 +259,28 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 return when (menuItem.itemId) {
 
                     R.id.action_wrapped -> {
+                        val appContext = context?.applicationContext ?: return true
                         val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
                         val targetYear = if (currentYear >= 2026) currentYear else 2026
-                        val intent = android.content.Intent(requireContext(), com.wirelessalien.android.moviedb.activity.YearWrappedActivity::class.java).apply {
-                            putExtra("year", targetYear)
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val hasData = withContext(Dispatchers.IO) {
+                                com.wirelessalien.android.moviedb.helper.WrappedHelper(appContext).hasDataForYear(targetYear)
+                            }
+                            val safeContext = context ?: return@launch
+                            if (!isAdded) return@launch
+                            if (hasData) {
+                                val intent = Intent(safeContext, com.wirelessalien.android.moviedb.activity.YearWrappedActivity::class.java).apply {
+                                    putExtra("year", targetYear)
+                                }
+                                startActivity(intent)
+                            } else {
+                                Toast.makeText(
+                                    safeContext,
+                                    getString(R.string.wrapped_no_data, targetYear),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
-                        startActivity(intent)
                         true
                     }
 

@@ -20,6 +20,7 @@
 package com.wirelessalien.android.moviedb.fragment
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import android.os.Bundle
@@ -39,17 +40,20 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.carousel.CarouselLayoutManager
 import com.google.android.material.carousel.CarouselSnapHelper
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.platform.MaterialSharedAxis
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.activity.BaseActivity
 import com.wirelessalien.android.moviedb.activity.MainActivity
 import com.wirelessalien.android.moviedb.activity.PersonActivity
 import com.wirelessalien.android.moviedb.activity.ShowMoreActivity
+import com.wirelessalien.android.moviedb.activity.YearWrappedActivity
 import com.wirelessalien.android.moviedb.adapter.NowPlayingMovieAdapter
 import com.wirelessalien.android.moviedb.adapter.TrendingPagerAdapter
 import com.wirelessalien.android.moviedb.databinding.ActivityMainBinding
 import com.wirelessalien.android.moviedb.databinding.FragmentHomeBinding
 import com.wirelessalien.android.moviedb.helper.ConfigHelper
+import com.wirelessalien.android.moviedb.helper.WrappedHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -165,8 +169,7 @@ class HomeFragment : BaseFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Uncomment to enable Wrapped promo dialog
-        // showWrappedPromoDialog()
+        setupWrappedCard()
 
         menuProvider = object : MenuProvider {
             override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -546,30 +549,58 @@ class HomeFragment : BaseFragment() {
     }
 
     
-    private fun showWrappedPromoDialog() {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        val hasShown = prefs.getBoolean("wrapped_promo_shown", false)
-        
-        if (!hasShown) {
-            val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-            if (com.wirelessalien.android.moviedb.helper.WrappedHelper(requireContext()).hasDataForYear(currentYear)) {
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                    .setView(R.layout.dialog_wrapped_promo)
-                    .setPositiveButton(R.string.wrapped_promo_open) { _, _ ->
-                        val intent = android.content.Intent(requireContext(), com.wirelessalien.android.moviedb.activity.YearWrappedActivity::class.java).apply {
-                            putExtra("year", currentYear)
-                        }
-                        startActivity(intent)
-                    }
-                    .setNegativeButton(R.string.wrapped_promo_dismiss, null)
-                    .show()
+    private fun setupWrappedCard() {
+        val ctx = context ?: return
+        val appContext = ctx.applicationContext
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
+        if (prefs.getBoolean(PREF_WRAPPED_CARD_DISMISSED, false)) {
+            binding.wrappedCardContainer.visibility = View.GONE
+            return
+        }
 
-                prefs.edit().putBoolean("wrapped_promo_shown", true).apply()
+        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        val targetYear = if (currentYear >= 2026) currentYear else 2026
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val hasData = withContext(Dispatchers.IO) {
+                WrappedHelper(appContext).hasDataForYear(targetYear)
+            }
+            val safeContext = context ?: return@launch
+            if (!isAdded || view == null) return@launch
+
+            if (hasData) {
+                binding.wrappedCardTitle.text = getString(R.string.wrapped_card_title, targetYear)
+                binding.wrappedCardContainer.visibility = View.VISIBLE
+                binding.wrappedCard.setOnClickListener {
+                    val intent = Intent(safeContext, YearWrappedActivity::class.java).apply {
+                        putExtra("year", targetYear)
+                    }
+                    startActivity(intent)
+                }
+                binding.btnCloseWrappedCard.setOnClickListener {
+                    showWrappedDismissDialog(prefs)
+                }
+            } else {
+                binding.wrappedCardContainer.visibility = View.GONE
             }
         }
     }
 
+    private fun showWrappedDismissDialog(prefs: SharedPreferences) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.wrapped_dismiss_dialog_title)
+            .setMessage(R.string.wrapped_dismiss_dialog_message)
+            .setPositiveButton(R.string.wrapped_dismiss_confirm) { _, _ ->
+                prefs.edit().putBoolean(PREF_WRAPPED_CARD_DISMISSED, true).apply()
+                binding.wrappedCardContainer.visibility = View.GONE
+            }
+            .setNegativeButton(R.string.wrapped_dismiss_cancel, null)
+            .show()
+    }
+
     companion object {
+        private const val PREF_WRAPPED_CARD_DISMISSED = "wrapped_promo_card_dismissed"
+
         fun newInstance(): HomeFragment {
             return HomeFragment()
         }
