@@ -115,7 +115,18 @@ class YearWrappedActivity : AppCompatActivity() {
             }
             if (::adapter.isInitialized) {
                 adapter.updateImageUri(uri)
+                adapter.notifyItemChanged(5)
             }
+        }
+    }
+
+    private val requestStoragePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            saveCard()
+        } else {
+            Toast.makeText(this, getString(R.string.wrapped_save_failed), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -196,10 +207,6 @@ class YearWrappedActivity : AppCompatActivity() {
                     }
                 }
             )
-            binding.viewPager.adapter = adapter
-            binding.viewPager.isUserInputEnabled = true
-            updatePausePlayButton()
-
             binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     currentSlideIndex = position
@@ -212,6 +219,9 @@ class YearWrappedActivity : AppCompatActivity() {
                     }
                 }
             })
+            binding.viewPager.adapter = adapter
+            binding.viewPager.isUserInputEnabled = true
+            updatePausePlayButton()
 
             if (currentSlideIndex in 1 until slideCount) {
                 binding.viewPager.setCurrentItem(currentSlideIndex, false)
@@ -362,6 +372,16 @@ class YearWrappedActivity : AppCompatActivity() {
             return
         }
 
+        val animScale = android.provider.Settings.Global.getFloat(
+            contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        )
+        if (animScale == 0f) {
+            currentPb.progress = 100
+            return
+        }
+
         progressAnimator = ValueAnimator.ofInt(0, 100).apply {
             duration = progressDuration
             addUpdateListener { animator ->
@@ -369,7 +389,7 @@ class YearWrappedActivity : AppCompatActivity() {
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (currentPb.progress == 100 && !isTouchPaused && !isManuallyPaused && position < slideCount - 1) {
+                    if (!isFinishing && !isDestroyed && currentPb.progress == 100 && !isTouchPaused && !isManuallyPaused && position < slideCount - 1) {
                         binding.viewPager.currentItem = position + 1
                     }
                 }
@@ -397,6 +417,7 @@ class YearWrappedActivity : AppCompatActivity() {
 
     private fun getBitmapFromView(): Bitmap? {
         val slideView = getCurrentSlideView() ?: return null
+        if (slideView.width <= 0 || slideView.height <= 0) return null
 
         val slideTitle = slideView.findViewById<TextView>(R.id.slideTitle)
         val slideDesc = slideView.findViewById<TextView>(R.id.slideDesc)
@@ -411,117 +432,120 @@ class YearWrappedActivity : AppCompatActivity() {
         val savedBadgeVisibility = ivProfileEditBadge?.visibility ?: View.GONE
 
         val isSummary = currentSlideIndex == slideCount - 1
-        if (isSummary) {
-            etDisplayName?.hint = ""
-            if (etDisplayName?.text.isNullOrBlank()) {
-                etDisplayName?.visibility = View.GONE
-            }
-            ivNameEditIcon?.visibility = View.GONE
-            ivProfileEditBadge?.visibility = View.GONE
-        }
-
-        val titleWidth = slideTitle.width
-        val titleHeight = slideTitle.height
-        val descWidth = slideDesc.width
-        val descHeight = slideDesc.height
-        val contentWidth = contentContainer.width
-        val contentHeight = contentContainer.height
-
-        val margin = 48
-        val paddingBetween = 24
-
-        val appLogoDrawable = ContextCompat.getDrawable(this, R.mipmap.ic_launcher)
-        val appLogoSize = if (!isSummary && appLogoDrawable != null) 72 else 0
-        val appName = getString(R.string.app_name)
-        val paint = Paint().apply {
-            val typedArray = theme.obtainStyledAttributes(intArrayOf(com.google.android.material.R.attr.colorOnSurface))
-            color = typedArray.getColor(0, Color.BLACK)
-            typedArray.recycle()
-            textSize = 40f
-            typeface = Typeface.DEFAULT_BOLD
-            isAntiAlias = true
-        }
-        val appNameBounds = Rect()
-        if (!isSummary) {
-            paint.getTextBounds(appName, 0, appName.length, appNameBounds)
-        }
-        val brandingHeight = if (!isSummary) appLogoSize + paddingBetween / 2 + appNameBounds.height() else 0
-        val brandingPadding = if (!isSummary) paddingBetween * 2 else 0
-
-        val totalWidth = slideView.width + margin * 2
-        val totalHeight = if (isSummary) {
-            margin + contentHeight + margin
-        } else {
-            margin + brandingHeight + brandingPadding + titleHeight + paddingBetween + descHeight + paddingBetween + contentHeight + margin
-        }
-
-        val bitmap = Bitmap.createBitmap(totalWidth, totalHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-
-        val typedValue = TypedValue()
-        theme.resolveAttribute(com.google.android.material.R.attr.colorSurface, typedValue, true)
-        canvas.drawColor(typedValue.data)
-
-        if (isSummary) {
-            canvas.save()
-            val contentXOffset = (totalWidth - contentWidth) / 2f
-            canvas.translate(contentXOffset, margin.toFloat())
-            contentContainer.draw(canvas)
-            canvas.restore()
-        } else {
-            var currentY = margin.toFloat()
-
-            if (appLogoDrawable != null) {
-                canvas.save()
-                val logoXOffset = (totalWidth - appLogoSize) / 2f
-                appLogoDrawable.setBounds(0, 0, appLogoSize, appLogoSize)
-                canvas.translate(logoXOffset, currentY)
-                val path = Path().apply {
-                    addRoundRect(
-                        RectF(0f, 0f, appLogoSize.toFloat(), appLogoSize.toFloat()),
-                        16f,
-                        16f,
-                        Path.Direction.CW
-                    )
+        return try {
+            if (isSummary) {
+                etDisplayName?.hint = ""
+                if (etDisplayName?.text.isNullOrBlank()) {
+                    etDisplayName?.visibility = View.GONE
                 }
-                canvas.clipPath(path)
-                appLogoDrawable.draw(canvas)
-                canvas.restore()
-                currentY += appLogoSize + paddingBetween / 2f
-
-                canvas.drawText(appName, (totalWidth - appNameBounds.width()) / 2f, currentY + appNameBounds.height(), paint)
-                currentY += appNameBounds.height() + brandingPadding
+                ivNameEditIcon?.visibility = View.GONE
+                ivProfileEditBadge?.visibility = View.GONE
             }
 
-            canvas.save()
-            val titleXOffset = (totalWidth - titleWidth) / 2f
-            canvas.translate(titleXOffset, currentY)
-            slideTitle.draw(canvas)
-            canvas.restore()
-            currentY += titleHeight + paddingBetween
+            val titleWidth = slideTitle.width
+            val titleHeight = slideTitle.height
+            val descWidth = slideDesc.width
+            val descHeight = slideDesc.height
+            val contentWidth = contentContainer.width
+            val contentHeight = contentContainer.height
 
-            canvas.save()
-            val descXOffset = (totalWidth - descWidth) / 2f
-            canvas.translate(descXOffset, currentY)
-            slideDesc.draw(canvas)
-            canvas.restore()
-            currentY += descHeight + paddingBetween
+            val margin = 48
+            val paddingBetween = 24
 
-            canvas.save()
-            val contentXOffset = (totalWidth - contentWidth) / 2f
-            canvas.translate(contentXOffset, currentY)
-            contentContainer.draw(canvas)
-            canvas.restore()
+            val appLogoDrawable = ContextCompat.getDrawable(this, R.mipmap.ic_launcher)
+            val appLogoSize = if (!isSummary && appLogoDrawable != null) 72 else 0
+            val appName = getString(R.string.app_name)
+            val paint = Paint().apply {
+                val typedArray = theme.obtainStyledAttributes(intArrayOf(com.google.android.material.R.attr.colorOnSurface))
+                color = typedArray.getColor(0, Color.BLACK)
+                typedArray.recycle()
+                textSize = 40f
+                typeface = Typeface.DEFAULT_BOLD
+                isAntiAlias = true
+            }
+            val appNameBounds = Rect()
+            if (!isSummary) {
+                paint.getTextBounds(appName, 0, appName.length, appNameBounds)
+            }
+            val brandingHeight = if (!isSummary) appLogoSize + paddingBetween / 2 + appNameBounds.height() else 0
+            val brandingPadding = if (!isSummary) paddingBetween * 2 else 0
+
+            val totalWidth = slideView.width + margin * 2
+            val totalHeight = if (isSummary) {
+                margin + contentHeight + margin
+            } else {
+                margin + brandingHeight + brandingPadding + titleHeight + paddingBetween + descHeight + paddingBetween + contentHeight + margin
+            }
+            if (totalWidth <= 0 || totalHeight <= 0) return null
+
+            val bitmap = Bitmap.createBitmap(totalWidth, totalHeight, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+
+            val typedValue = TypedValue()
+            theme.resolveAttribute(com.google.android.material.R.attr.colorSurface, typedValue, true)
+            canvas.drawColor(typedValue.data)
+
+            if (isSummary) {
+                canvas.save()
+                val contentXOffset = (totalWidth - contentWidth) / 2f
+                canvas.translate(contentXOffset, margin.toFloat())
+                contentContainer.draw(canvas)
+                canvas.restore()
+            } else {
+                var currentY = margin.toFloat()
+
+                if (appLogoDrawable != null) {
+                    canvas.save()
+                    val logoXOffset = (totalWidth - appLogoSize) / 2f
+                    appLogoDrawable.setBounds(0, 0, appLogoSize, appLogoSize)
+                    canvas.translate(logoXOffset, currentY)
+                    val path = Path().apply {
+                        addRoundRect(
+                            RectF(0f, 0f, appLogoSize.toFloat(), appLogoSize.toFloat()),
+                            16f,
+                            16f,
+                            Path.Direction.CW
+                        )
+                    }
+                    canvas.clipPath(path)
+                    appLogoDrawable.draw(canvas)
+                    canvas.restore()
+                    currentY += appLogoSize + paddingBetween / 2f
+
+                    canvas.drawText(appName, (totalWidth - appNameBounds.width()) / 2f, currentY + appNameBounds.height(), paint)
+                    currentY += appNameBounds.height() + brandingPadding
+                }
+
+                canvas.save()
+                val titleXOffset = (totalWidth - titleWidth) / 2f
+                canvas.translate(titleXOffset, currentY)
+                slideTitle.draw(canvas)
+                canvas.restore()
+                currentY += titleHeight + paddingBetween
+
+                canvas.save()
+                val descXOffset = (totalWidth - descWidth) / 2f
+                canvas.translate(descXOffset, currentY)
+                slideDesc.draw(canvas)
+                canvas.restore()
+                currentY += descHeight + paddingBetween
+
+                canvas.save()
+                val contentXOffset = (totalWidth - contentWidth) / 2f
+                canvas.translate(contentXOffset, currentY)
+                contentContainer.draw(canvas)
+                canvas.restore()
+            }
+
+            bitmap
+        } finally {
+            if (isSummary) {
+                etDisplayName?.hint = savedHint
+                etDisplayName?.visibility = savedNameVisibility
+                ivNameEditIcon?.visibility = savedNameEditVisibility
+                ivProfileEditBadge?.visibility = savedBadgeVisibility
+            }
         }
-
-        if (isSummary) {
-            etDisplayName?.hint = savedHint
-            etDisplayName?.visibility = savedNameVisibility
-            ivNameEditIcon?.visibility = savedNameEditVisibility
-            ivProfileEditBadge?.visibility = savedBadgeVisibility
-        }
-
-        return bitmap
     }
 
     private fun getCurrentSlideView(): View? {
@@ -572,6 +596,13 @@ class YearWrappedActivity : AppCompatActivity() {
     }
 
     private fun saveCard() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestStoragePermissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
         val bitmap = getBitmapFromView() ?: return
         binding.btnSave.isEnabled = false
         binding.btnSave.text = getString(R.string.wrapped_saving)

@@ -1044,33 +1044,42 @@ class GetTraktSyncData(private val context: Context, private val accessToken: St
         request: Request,
         onSuccess: (String) -> Unit,
     ): Boolean {
-        try {
-            client.newCall(request).execute().use { response ->
-                if (response.code == 429) {
-                    val retryAfter = response.header("Retry-After")?.toLongOrNull() ?: 1L
-                    Log.w(TAG, "Rate limited (429) on ${request.url}. Retry-After: $retryAfter s")
-                }
+        val maxAttempts = 3
+        for (attempt in 1..maxAttempts) {
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.code == 429 && attempt < maxAttempts) {
+                        val retryAfter = (response.header("Retry-After")?.toLongOrNull() ?: 1L).coerceIn(1L, 30L)
+                        Log.w(TAG, "Rate limited (429) on ${request.url}. Retry-After: $retryAfter s (attempt $attempt/$maxAttempts)")
+                        Thread.sleep(retryAfter * 1000)
+                        return@use
+                    }
 
-                if (response.isSuccessful) {
-                    val responseBody = response.body?.string()
-                    if (!responseBody.isNullOrEmpty()) {
-                        onSuccess(responseBody)
-                        return true
+                    if (response.isSuccessful) {
+                        val responseBody = response.body?.string()
+                        if (!responseBody.isNullOrEmpty()) {
+                            onSuccess(responseBody)
+                            return true
+                        } else {
+                            Log.d(TAG, "Empty response body for ${request.url}")
+                            return false
+                        }
                     } else {
-                        Log.d(TAG, "Empty response body for ${request.url}")
+                        Log.e(TAG, "Request failed with code: ${response.code} for ${request.url}")
                         return false
                     }
-                } else {
-                    Log.e(TAG, "Request failed with code: ${response.code} for ${request.url}")
-                    return false
                 }
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            } catch (e: IOException) {
+                Log.e(TAG, "Network error: ${e.message}")
+                return false
+            } catch (e: Exception) {
+                Log.e(TAG, "Error executing request: ${e.message}")
+                return false
             }
-        } catch (e: IOException) {
-            Log.e(TAG, "Network error: ${e.message}")
-            return false
-        } catch (e: Exception) {
-            Log.e(TAG, "Error executing request: ${e.message}")
-            return false
         }
+        return false
     }
 }

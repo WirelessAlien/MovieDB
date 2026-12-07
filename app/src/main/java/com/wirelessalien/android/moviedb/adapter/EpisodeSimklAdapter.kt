@@ -38,6 +38,7 @@ import com.wirelessalien.android.moviedb.simkl.SimklSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
@@ -161,29 +162,29 @@ class EpisodeSimklAdapter(
                                     db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
                                 }
                             }
-                        }
-                    }
-                    Handler(Looper.getMainLooper()).post {
-                        if (isSuccess) {
-                            if (endpoint == "sync/history") {
-                                if (!watchedEpisodes.contains(episodeNumber)) {
-                                    watchedEpisodes.add(episodeNumber)
+                            withContext(Dispatchers.Main) {
+                                if (endpoint == "sync/history") {
+                                    if (!watchedEpisodes.contains(episodeNumber)) {
+                                        watchedEpisodes.add(episodeNumber)
+                                    }
+                                } else {
+                                    watchedEpisodes.remove(episodeNumber)
                                 }
-                            } else {
-                                watchedEpisodes.remove(episodeNumber)
+                                val adapterPos = holder.bindingAdapterPosition
+                                if (adapterPos != RecyclerView.NO_POSITION) {
+                                    notifyItemChanged(adapterPos)
+                                }
+                                listener.onEpisodeWatchedStatusChanged(
+                                    tvShowId,
+                                    seasonNumber,
+                                    episodeNumber,
+                                    endpoint == "sync/history"
+                                )
+                                Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
                             }
-                            val adapterPos = holder.bindingAdapterPosition
-                            if (adapterPos != RecyclerView.NO_POSITION) {
-                                notifyItemChanged(adapterPos)
-                            }
-                            listener.onEpisodeWatchedStatusChanged(
-                                tvShowId,
-                                seasonNumber,
-                                episodeNumber,
-                                endpoint == "sync/history"
-                            )
-                            Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
-                        } else {
+                        }
+                    } else {
+                        Handler(Looper.getMainLooper()).post {
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
                     }

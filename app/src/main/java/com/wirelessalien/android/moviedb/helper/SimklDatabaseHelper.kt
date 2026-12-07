@@ -71,7 +71,7 @@ class SimklDatabaseHelper(context: Context) :
 
     fun getSyncActivities(): SyncActivities? {
         val db = readableDatabase
-        val cursor = db.query(
+        return db.query(
             TABLE_SYNC_ACTIVITIES,
             null,
             "$COL_ID = 1",
@@ -79,33 +79,32 @@ class SimklDatabaseHelper(context: Context) :
             null,
             null,
             null
-        )
-        val result = if (cursor.moveToFirst()) {
-            val moviesRemIdx = cursor.getColumnIndex(COL_MOVIES_REMOVED_AT)
-            val showsRemIdx = cursor.getColumnIndex(COL_TV_SHOWS_REMOVED_AT)
-            val animeRemIdx = cursor.getColumnIndex(COL_ANIME_REMOVED_AT)
-            val movRatedIdx = cursor.getColumnIndex(COL_MOVIES_RATED_AT)
-            val showsRatedIdx = cursor.getColumnIndex(COL_TV_SHOWS_RATED_AT)
-            val animeRatedIdx = cursor.getColumnIndex(COL_ANIME_RATED_AT)
-            SyncActivities(
-                allAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_ALL_AT)),
-                tvShowsAll = cursor.getString(cursor.getColumnIndexOrThrow(COL_TV_SHOWS_ALL)),
-                animeAll = cursor.getString(cursor.getColumnIndexOrThrow(COL_ANIME_ALL)),
-                moviesAll = cursor.getString(cursor.getColumnIndexOrThrow(COL_MOVIES_ALL)),
-                ratingsAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_RATINGS_AT)),
-                moviesRatedAt = if (movRatedIdx >= 0) cursor.getString(movRatedIdx) else null,
-                tvShowsRatedAt = if (showsRatedIdx >= 0) cursor.getString(showsRatedIdx) else null,
-                animeRatedAt = if (animeRatedIdx >= 0) cursor.getString(animeRatedIdx) else null,
-                moviesRemovedAt = if (moviesRemIdx >= 0) cursor.getString(moviesRemIdx) else null,
-                tvShowsRemovedAt = if (showsRemIdx >= 0) cursor.getString(showsRemIdx) else null,
-                animeRemovedAt = if (animeRemIdx >= 0) cursor.getString(animeRemIdx) else null,
-                lastCheckedMs = cursor.getLong(cursor.getColumnIndexOrThrow(COL_LAST_CHECKED_MS))
-            )
-        } else {
-            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                val moviesRemIdx = cursor.getColumnIndex(COL_MOVIES_REMOVED_AT)
+                val showsRemIdx = cursor.getColumnIndex(COL_TV_SHOWS_REMOVED_AT)
+                val animeRemIdx = cursor.getColumnIndex(COL_ANIME_REMOVED_AT)
+                val movRatedIdx = cursor.getColumnIndex(COL_MOVIES_RATED_AT)
+                val showsRatedIdx = cursor.getColumnIndex(COL_TV_SHOWS_RATED_AT)
+                val animeRatedIdx = cursor.getColumnIndex(COL_ANIME_RATED_AT)
+                SyncActivities(
+                    allAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_ALL_AT)),
+                    tvShowsAll = cursor.getString(cursor.getColumnIndexOrThrow(COL_TV_SHOWS_ALL)),
+                    animeAll = cursor.getString(cursor.getColumnIndexOrThrow(COL_ANIME_ALL)),
+                    moviesAll = cursor.getString(cursor.getColumnIndexOrThrow(COL_MOVIES_ALL)),
+                    ratingsAt = cursor.getString(cursor.getColumnIndexOrThrow(COL_RATINGS_AT)),
+                    moviesRatedAt = if (movRatedIdx >= 0) cursor.getString(movRatedIdx) else null,
+                    tvShowsRatedAt = if (showsRatedIdx >= 0) cursor.getString(showsRatedIdx) else null,
+                    animeRatedAt = if (animeRatedIdx >= 0) cursor.getString(animeRatedIdx) else null,
+                    moviesRemovedAt = if (moviesRemIdx >= 0) cursor.getString(moviesRemIdx) else null,
+                    tvShowsRemovedAt = if (showsRemIdx >= 0) cursor.getString(showsRemIdx) else null,
+                    animeRemovedAt = if (animeRemIdx >= 0) cursor.getString(animeRemIdx) else null,
+                    lastCheckedMs = cursor.getLong(cursor.getColumnIndexOrThrow(COL_LAST_CHECKED_MS))
+                )
+            } else {
+                null
+            }
         }
-        cursor.close()
-        return result
     }
 
     fun saveSyncActivities(
@@ -266,38 +265,36 @@ class SimklDatabaseHelper(context: Context) :
     fun getItemStatus(tmdbId: Int, isMovie: Boolean): String? {
         val db = readableDatabase
         val typeCondition = typeSelectionCondition(isMovie)
-        val cursor = db.query(
+        return db.query(
             TABLE_ITEMS,
             arrayOf(COL_STATUS),
             "$COL_TMDB = ? AND $typeCondition",
             arrayOf(tmdbId.toString()),
             null, null, null
-        )
-        val status = if (cursor.moveToFirst()) {
-            cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
-        } else {
-            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
+            } else {
+                null
+            }
         }
-        cursor.close()
-        return status
     }
 
     fun getItemStatus(tmdbId: Int): String? {
         val db = readableDatabase
-        val cursor = db.query(
+        return db.query(
             TABLE_ITEMS,
             arrayOf(COL_STATUS),
             "$COL_TMDB = ?",
             arrayOf(tmdbId.toString()),
             null, null, null
-        )
-        val status = if (cursor.moveToFirst()) {
-            cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
-        } else {
-            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS))
+            } else {
+                null
+            }
         }
-        cursor.close()
-        return status
     }
 
     fun isItemInWatchlist(tmdbId: Int, isMovie: Boolean? = null): Boolean {
@@ -322,20 +319,19 @@ class SimklDatabaseHelper(context: Context) :
         } else {
             "$COL_TMDB = ?"
         }
-        val cursor = db.query(
+        return db.query(
             TABLE_ITEMS,
             arrayOf(COL_USER_RATING),
             selection,
             arrayOf(tmdbId.toString()),
             null, null, null
-        )
-        val rating = if (cursor.moveToFirst()) {
-            cursor.getInt(cursor.getColumnIndexOrThrow(COL_USER_RATING))
-        } else {
-            0
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getInt(cursor.getColumnIndexOrThrow(COL_USER_RATING))
+            } else {
+                0
+            }
         }
-        cursor.close()
-        return rating
     }
 
     fun getLastWatched(tmdbId: Int, isMovie: Boolean? = null): String? {
@@ -345,20 +341,19 @@ class SimklDatabaseHelper(context: Context) :
         } else {
             "$COL_TMDB = ?"
         }
-        val cursor = db.query(
+        return db.query(
             TABLE_ITEMS,
             arrayOf(COL_LAST_WATCHED_AT),
             selection,
             arrayOf(tmdbId.toString()),
             null, null, null
-        )
-        val lastWatched = if (cursor.moveToFirst()) {
-            cursor.getString(cursor.getColumnIndexOrThrow(COL_LAST_WATCHED_AT))
-        } else {
-            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getString(cursor.getColumnIndexOrThrow(COL_LAST_WATCHED_AT))
+            } else {
+                null
+            }
         }
-        cursor.close()
-        return lastWatched
     }
 
     fun updateItemStatus(
@@ -540,56 +535,53 @@ class SimklDatabaseHelper(context: Context) :
     fun getWatchedEpisodesForSeason(showTmdbId: Int, seasonNumber: Int): List<Int> {
         val db = readableDatabase
         val episodes = mutableListOf<Int>()
-        val cursor = db.query(
+        db.query(
             TABLE_SEASON_EPISODE_WATCHED,
             arrayOf(COL_EPISODE_NUMBER),
             "$COL_SHOW_TMDB_ID = ? AND $COL_SEASON_NUMBER = ?",
             arrayOf(showTmdbId.toString(), seasonNumber.toString()),
             null, null, "$COL_EPISODE_NUMBER ASC"
-        )
-        while (cursor.moveToNext()) {
-            episodes.add(cursor.getInt(cursor.getColumnIndexOrThrow(COL_EPISODE_NUMBER)))
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                episodes.add(cursor.getInt(cursor.getColumnIndexOrThrow(COL_EPISODE_NUMBER)))
+            }
         }
-        cursor.close()
         return episodes
     }
 
     fun isEpisodeWatched(showTmdbId: Int, seasonNumber: Int, episodeNumber: Int): Boolean {
         val db = readableDatabase
-        val cursor = db.rawQuery(
+        return db.rawQuery(
             "SELECT 1 FROM $TABLE_SEASON_EPISODE_WATCHED WHERE $COL_SHOW_TMDB_ID = ? AND $COL_SEASON_NUMBER = ? AND $COL_EPISODE_NUMBER = ?",
             arrayOf(showTmdbId.toString(), seasonNumber.toString(), episodeNumber.toString())
-        )
-        val exists = cursor.moveToFirst()
-        cursor.close()
-        return exists
+        ).use { cursor ->
+            cursor.moveToFirst()
+        }
     }
 
     fun isSeasonInWatched(showTmdbId: Int?, seasonNumber: Int): Boolean {
         if (showTmdbId == null) return false
         val db = readableDatabase
-        val cursor = db.rawQuery(
+        return db.rawQuery(
             "SELECT 1 FROM $TABLE_SEASON_EPISODE_WATCHED WHERE $COL_SHOW_TMDB_ID = ? AND $COL_SEASON_NUMBER = ?",
             arrayOf(showTmdbId.toString(), seasonNumber.toString())
-        )
-        val exists = cursor.moveToFirst()
-        cursor.close()
-        return exists
+        ).use { cursor ->
+            cursor.moveToFirst()
+        }
     }
 
     fun getEpisodeLastWatched(showTmdbId: Int, seasonNumber: Int, episodeNumber: Int): String? {
         val db = readableDatabase
-        val cursor = db.rawQuery(
+        return db.rawQuery(
             "SELECT $COL_WATCHED_AT FROM $TABLE_SEASON_EPISODE_WATCHED WHERE $COL_SHOW_TMDB_ID = ? AND $COL_SEASON_NUMBER = ? AND $COL_EPISODE_NUMBER = ?",
             arrayOf(showTmdbId.toString(), seasonNumber.toString(), episodeNumber.toString())
-        )
-        val watchedAt = if (cursor.moveToFirst()) {
-            cursor.getString(cursor.getColumnIndexOrThrow(COL_WATCHED_AT))
-        } else {
-            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getString(cursor.getColumnIndexOrThrow(COL_WATCHED_AT))
+            } else {
+                null
+            }
         }
-        cursor.close()
-        return watchedAt
     }
 
     override fun close() {

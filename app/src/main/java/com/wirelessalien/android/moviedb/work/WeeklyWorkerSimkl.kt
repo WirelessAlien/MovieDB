@@ -54,6 +54,8 @@ class WeeklyWorkerSimkl(context: Context, workerParams: WorkerParameters) :
                 }
                 applicationContext.sendBroadcast(intent)
                 Result.success()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.retry()
             }

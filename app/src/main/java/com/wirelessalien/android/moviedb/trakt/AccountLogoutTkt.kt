@@ -89,7 +89,7 @@ class AccountLogoutTkt(private val context: Context, private val handler: Handle
                     .apply()
 
                 try {
-                    TraktDatabaseHelper(context).clearAllTraktData()
+                    TraktDatabaseHelper(context).use { it.clearAllTraktData() }
                 } catch (e: Exception) {
                     Log.e("AccountLogoutTkt", "Error clearing Trakt database: ${e.message}")
                 }

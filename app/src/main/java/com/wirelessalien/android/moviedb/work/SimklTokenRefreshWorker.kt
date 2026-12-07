@@ -61,9 +61,18 @@ class SimklTokenRefreshWorker(
     }
 
     companion object {
-        fun refreshTokenSync(context: Context): RefreshOutcome {
+        private val refreshLock = Any()
+        @Volatile
+        private var lastRefreshSuccessMs: Long = 0L
+
+        fun refreshTokenSync(context: Context): RefreshOutcome = synchronized(refreshLock) {
             val appContext = context.applicationContext
             val preferences = PreferenceManager.getDefaultSharedPreferences(appContext)
+            if (System.currentTimeMillis() - lastRefreshSuccessMs < 10_000L &&
+                !preferences.getString("simkl_access_token", null).isNullOrEmpty()
+            ) {
+                return@synchronized RefreshOutcome.SUCCESS
+            }
             val refreshToken = preferences.getString("simkl_refresh_token", null)
             val clientId = ConfigHelper.getConfigValue(appContext, "simkl_client_id")
 
@@ -113,6 +122,7 @@ class SimklTokenRefreshWorker(
                                     putLong("simkl_token_created_at", createdAt)
                                     apply()
                                 }
+                                lastRefreshSuccessMs = System.currentTimeMillis()
                                 scheduleRefresh(appContext, expiresIn)
                                 RefreshOutcome.SUCCESS
                             } else {
@@ -128,6 +138,9 @@ class SimklTokenRefreshWorker(
                             preferences.edit()
                                 .remove("simkl_access_token")
                                 .remove("simkl_refresh_token")
+                                .remove("simkl_token_expires_in")
+                                .remove("simkl_token_created_at")
+                                .remove("simkl_user_id")
                                 .apply()
                             RefreshOutcome.PERMANENT_FAILURE
                         }

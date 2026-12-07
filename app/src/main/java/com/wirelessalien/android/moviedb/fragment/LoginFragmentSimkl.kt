@@ -185,7 +185,11 @@ class LoginFragmentSimkl : BottomSheetDialogFragment() {
             .build()
 
         val intent = Intent(Intent.ACTION_VIEW, authUrl)
-        startActivity(intent)
+        try {
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, getString(R.string.no_browser_available), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun generateRandomUrlSafeString(length: Int): String {

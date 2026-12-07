@@ -115,6 +115,7 @@ class GetSimklSyncData(
                             allSucceeded = false
                         }
                     } else {
+                        dbHelper.reconcileTypeSimklIds("movie", emptySet())
                         nextMoviesAll = null
                         nextMoviesRemovedAt = remoteMoviesRemovedAt
                     }
@@ -129,6 +130,7 @@ class GetSimklSyncData(
                             allSucceeded = false
                         }
                     } else {
+                        dbHelper.reconcileTypeSimklIds("show", emptySet())
                         nextShowsAll = null
                         nextShowsRemovedAt = remoteShowsRemovedAt
                     }
@@ -143,6 +145,7 @@ class GetSimklSyncData(
                             allSucceeded = false
                         }
                     } else {
+                        dbHelper.reconcileTypeSimklIds("anime", emptySet())
                         nextAnimeAll = null
                         nextAnimeRemovedAt = remoteAnimeRemovedAt
                     }
@@ -406,17 +409,26 @@ class GetSimklSyncData(
         try {
             if (trimmed.startsWith("{")) {
                 val root = JSONObject(trimmed)
-                root.optJSONArray("movies")?.let {
-                    val ids = parseItemsArray(dbHelper, it, "movie", isFullSync)
+                val moviesArray = root.optJSONArray("movies")
+                if (moviesArray != null) {
+                    val ids = parseItemsArray(dbHelper, moviesArray, "movie", isFullSync)
                     if (isFullSync) dbHelper.reconcileTypeSimklIds("movie", ids)
+                } else if (isFullSync && defaultType == "movie") {
+                    dbHelper.reconcileTypeSimklIds("movie", emptySet())
                 }
-                root.optJSONArray("shows")?.let {
-                    val ids = parseItemsArray(dbHelper, it, "show", isFullSync)
+                val showsArray = root.optJSONArray("shows")
+                if (showsArray != null) {
+                    val ids = parseItemsArray(dbHelper, showsArray, "show", isFullSync)
                     if (isFullSync) dbHelper.reconcileTypeSimklIds("show", ids)
+                } else if (isFullSync && defaultType == "show") {
+                    dbHelper.reconcileTypeSimklIds("show", emptySet())
                 }
-                root.optJSONArray("anime")?.let {
-                    val ids = parseItemsArray(dbHelper, it, "anime", isFullSync)
+                val animeArray = root.optJSONArray("anime")
+                if (animeArray != null) {
+                    val ids = parseItemsArray(dbHelper, animeArray, "anime", isFullSync)
                     if (isFullSync) dbHelper.reconcileTypeSimklIds("anime", ids)
+                } else if (isFullSync && defaultType == "anime") {
+                    dbHelper.reconcileTypeSimklIds("anime", emptySet())
                 }
             } else if (trimmed.startsWith("[")) {
                 val ids = parseItemsArray(dbHelper, JSONArray(trimmed), defaultType, isFullSync)

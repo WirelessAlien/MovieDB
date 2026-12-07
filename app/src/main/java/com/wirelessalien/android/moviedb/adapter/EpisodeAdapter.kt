@@ -142,8 +142,9 @@ class EpisodeAdapter(
                         episodeRatingStatus[episode.episodeNumber] = inRate
                     }
                 }
-                val simklDb = SimklDatabaseHelper(context)
-                simklWatchedEpisodes = simklDb.getWatchedEpisodesForSeason(tvShowId, seasonNumber).toMutableSet()
+                SimklDatabaseHelper(context).use { simklDb ->
+                    simklWatchedEpisodes = simklDb.getWatchedEpisodesForSeason(tvShowId, seasonNumber).toMutableSet()
+                }
             }
             notifyDataSetChanged()
         }
@@ -170,8 +171,9 @@ class EpisodeAdapter(
     fun refreshSimklWatchedState() {
         CoroutineScope(Dispatchers.Main).launch {
             withContext(Dispatchers.IO) {
-                val simklDb = SimklDatabaseHelper(context)
-                simklWatchedEpisodes = simklDb.getWatchedEpisodesForSeason(tvShowId, seasonNumber).toMutableSet()
+                SimklDatabaseHelper(context).use { simklDb ->
+                    simklWatchedEpisodes = simklDb.getWatchedEpisodesForSeason(tvShowId, seasonNumber).toMutableSet()
+                }
             }
             notifyDataSetChanged()
         }

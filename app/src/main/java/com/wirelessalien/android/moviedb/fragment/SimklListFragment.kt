@@ -133,7 +133,7 @@ class SimklListFragment : BaseFragment() {
                     selectionArgs = arrayOf(categoryFilter)
                 }
 
-                val cursor = db.query(
+                db.query(
                     SimklDatabaseHelper.TABLE_ITEMS,
                     null,
                     selection,
@@ -141,96 +141,94 @@ class SimklListFragment : BaseFragment() {
                     null,
                     null,
                     null
-                )
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val rawType = cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TYPE)) ?: "show"
+                        val normalizedType = if (rawType == "movie") "movie" else "show"
+                        val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TMDB))
+                        val title = cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TITLE)) ?: ""
 
-                while (cursor.moveToNext()) {
-                    val rawType = cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TYPE)) ?: "show"
-                    val normalizedType = if (rawType == "movie") "movie" else "show"
-                    val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TMDB))
-                    val title = cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TITLE)) ?: ""
-
-                    val jsonObject = JSONObject().apply {
-                        put("auto_id", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_ID)).toString())
-                        put("simkl_id", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_SIMKL_ID)))
-                        put("slug", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_SLUG)))
-                        put("tmdb", tmdbId)
-                        put("id", tmdbId)
-                        put("imdb", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_IMDB)))
-                        put("tvdb", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TVDB)))
-                        put("title", title)
-                        put("name", title)
-                        put("show_title", title)
-                        put("sort_title", title)
-                        put("year", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_YEAR)))
-                        put("type", normalizedType)
-                        put("simkl_type", rawType)
-                        put("status", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_STATUS)))
-                        put("added_at", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_ADDED_AT)))
-                        put("last_watched_at", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_LAST_WATCHED_AT)))
-                        put("user_rating", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_USER_RATING)))
-                        put("rating", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_USER_RATING)))
-                        put("rated_at", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_RATED_AT)))
-                        put("watched_episodes_count", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_WATCHED_EPISODES_COUNT)))
-                        put("total_episodes_count", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TOTAL_EPISODES_COUNT)))
-                    }
-
-                    if (tmdbId > 0) {
-                        val tmdbCursor = tmdbDb.query(
-                            TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
-                            null,
-                            "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ? AND ${TmdbDetailsDatabaseHelper.COL_TYPE} = ?",
-                            arrayOf(tmdbId.toString(), normalizedType),
-                            null,
-                            null,
-                            null
-                        )
-
-                        if (tmdbCursor.moveToFirst()) {
-                            val tmdbName = tmdbCursor.getString(
-                                tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_NAME)
-                            )
-                            jsonObject.put("id", tmdbCursor.getInt(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_TMDB_ID)))
-                            if (!tmdbName.isNullOrEmpty()) {
-                                jsonObject.put("name", tmdbName)
-                                jsonObject.put("title", tmdbName)
-                                jsonObject.put("show_title", tmdbName)
-                                jsonObject.put("sort_title", tmdbName)
-                            }
-                            jsonObject.put(
-                                "backdrop_path",
-                                tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_BACKDROP_PATH))
-                            )
-                            jsonObject.put(
-                                "poster_path",
-                                tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_POSTER_PATH))
-                            )
-                            jsonObject.put(
-                                "overview",
-                                tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_SUMMARY))
-                            )
-                            jsonObject.put(
-                                "vote_average",
-                                tmdbCursor.getDouble(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_VOTE_AVERAGE))
-                            )
-                            jsonObject.put(
-                                "release_date",
-                                tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_RELEASE_DATE))
-                            )
-                            jsonObject.put(
-                                "genre_ids",
-                                tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_GENRE_IDS))
-                            )
-                            jsonObject.put(
-                                "seasons_episode_show_tmdb",
-                                tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB))
-                            )
+                        val jsonObject = JSONObject().apply {
+                            put("auto_id", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_ID)).toString())
+                            put("simkl_id", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_SIMKL_ID)))
+                            put("slug", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_SLUG)))
+                            put("tmdb", tmdbId)
+                            put("id", tmdbId)
+                            put("imdb", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_IMDB)))
+                            put("tvdb", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TVDB)))
+                            put("title", title)
+                            put("name", title)
+                            put("show_title", title)
+                            put("sort_title", title)
+                            put("year", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_YEAR)))
+                            put("type", normalizedType)
+                            put("simkl_type", rawType)
+                            put("status", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_STATUS)))
+                            put("added_at", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_ADDED_AT)))
+                            put("last_watched_at", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_LAST_WATCHED_AT)))
+                            put("user_rating", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_USER_RATING)))
+                            put("rating", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_USER_RATING)))
+                            put("rated_at", cursor.getString(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_RATED_AT)))
+                            put("watched_episodes_count", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_WATCHED_EPISODES_COUNT)))
+                            put("total_episodes_count", cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_TOTAL_EPISODES_COUNT)))
                         }
-                        tmdbCursor.close()
-                    }
 
-                    items.add(jsonObject)
+                        if (tmdbId > 0) {
+                            tmdbDb.query(
+                                TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
+                                null,
+                                "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ? AND ${TmdbDetailsDatabaseHelper.COL_TYPE} = ?",
+                                arrayOf(tmdbId.toString(), normalizedType),
+                                null,
+                                null,
+                                null
+                            ).use { tmdbCursor ->
+                                if (tmdbCursor.moveToFirst()) {
+                                    val tmdbName = tmdbCursor.getString(
+                                        tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_NAME)
+                                    )
+                                    jsonObject.put("id", tmdbCursor.getInt(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_TMDB_ID)))
+                                    if (!tmdbName.isNullOrEmpty()) {
+                                        jsonObject.put("name", tmdbName)
+                                        jsonObject.put("title", tmdbName)
+                                        jsonObject.put("show_title", tmdbName)
+                                        jsonObject.put("sort_title", tmdbName)
+                                    }
+                                    jsonObject.put(
+                                        "backdrop_path",
+                                        tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_BACKDROP_PATH))
+                                    )
+                                    jsonObject.put(
+                                        "poster_path",
+                                        tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_POSTER_PATH))
+                                    )
+                                    jsonObject.put(
+                                        "overview",
+                                        tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_SUMMARY))
+                                    )
+                                    jsonObject.put(
+                                        "vote_average",
+                                        tmdbCursor.getDouble(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_VOTE_AVERAGE))
+                                    )
+                                    jsonObject.put(
+                                        "release_date",
+                                        tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_RELEASE_DATE))
+                                    )
+                                    jsonObject.put(
+                                        "genre_ids",
+                                        tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.COL_GENRE_IDS))
+                                    )
+                                    jsonObject.put(
+                                        "seasons_episode_show_tmdb",
+                                        tmdbCursor.getString(tmdbCursor.getColumnIndexOrThrow(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB))
+                                    )
+                                }
+                            }
+                        }
+
+                        items.add(jsonObject)
+                    }
                 }
-                cursor.close()
                 items
             }
 

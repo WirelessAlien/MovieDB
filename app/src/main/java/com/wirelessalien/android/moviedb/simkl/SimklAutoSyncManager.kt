@@ -174,8 +174,8 @@ class SimklAutoSyncManager(val context: Context) {
         )
         val date = when {
             watchedDate.isNullOrEmpty() -> currentDate
-            watchedDate.endsWith("-00-00") -> "${watchedDate.take(4)}-$defaultDate"
-            watchedDate.endsWith("-00") -> "${watchedDate.substring(0, 7)}-01"
+            watchedDate.length >= 7 && watchedDate.endsWith("-00-00") -> "${watchedDate.take(4)}-$defaultDate"
+            watchedDate.length >= 7 && watchedDate.endsWith("-00") -> "${watchedDate.substring(0, 7)}-01"
             watchedDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) -> watchedDate
             else -> currentDate
         }

@@ -74,6 +74,8 @@ class WrappedPagerAdapter(
         var displayNameWatcher: TextWatcher? = null
     }
 
+    private var isHofExpanded = false
+
     fun updateImageUri(uri: Uri?) {
         currentImageUri = uri
     }
@@ -204,19 +206,25 @@ class WrappedPagerAdapter(
                     bindHofRow(b.hofRow2, 1)
                     bindHofRow(b.hofRow3, 2)
 
-                    b.hofRow4.root.visibility = View.GONE
-                    b.hofRow5.root.visibility = View.GONE
-
-                    if (data.topRatedTitleIds.size > 3) {
-                        b.btnMoreTopRated.visibility = View.VISIBLE
-                        b.btnMoreTopRated.setOnClickListener {
-                            onUserInteracted?.invoke()
-                            bindHofRow(b.hofRow4, 3)
-                            bindHofRow(b.hofRow5, 4)
+                    if (isHofExpanded && data.topRatedTitleIds.size > 3) {
+                        bindHofRow(b.hofRow4, 3)
+                        bindHofRow(b.hofRow5, 4)
+                        b.btnMoreTopRated.visibility = View.GONE
+                    } else {
+                        b.hofRow4.root.visibility = View.GONE
+                        b.hofRow5.root.visibility = View.GONE
+                        if (data.topRatedTitleIds.size > 3) {
+                            b.btnMoreTopRated.visibility = View.VISIBLE
+                            b.btnMoreTopRated.setOnClickListener {
+                                onUserInteracted?.invoke()
+                                isHofExpanded = true
+                                bindHofRow(b.hofRow4, 3)
+                                bindHofRow(b.hofRow5, 4)
+                                b.btnMoreTopRated.visibility = View.GONE
+                            }
+                        } else {
                             b.btnMoreTopRated.visibility = View.GONE
                         }
-                    } else {
-                        b.btnMoreTopRated.visibility = View.GONE
                     }
 
                     if (!data.lowestRatedTitle.isNullOrBlank()) {
@@ -372,6 +380,7 @@ class WrappedPagerAdapter(
     override fun onViewRecycled(holder: WrappedViewHolder) {
         super.onViewRecycled(holder)
         activeAnimators.remove(holder.itemView)?.forEach { it.cancel() }
+        holder.binding.slideContentContainer.animate().cancel()
     }
 
     fun playSlideAnimations(slideView: View, position: Int) {
@@ -448,7 +457,7 @@ class WrappedPagerAdapter(
     }
 
     private fun loadPoster(imageView: ImageView, posterPath: String, cornerRadiusDp: Float = 8f) {
-        if (posterPath.isBlank()) {
+        if (posterPath.isBlank() || posterPath == "null") {
             Picasso.get().cancelRequest(imageView)
             imageView.setImageDrawable(null)
             imageView.visibility = View.GONE
@@ -465,7 +474,7 @@ class WrappedPagerAdapter(
     }
 
     private fun loadBackdrop(imageView: ImageView, backdropPath: String, cornerRadiusDp: Float = 24f) {
-        if (backdropPath.isBlank()) {
+        if (backdropPath.isBlank() || backdropPath == "null") {
             Picasso.get().cancelRequest(imageView)
             imageView.setImageDrawable(null)
             imageView.visibility = View.GONE

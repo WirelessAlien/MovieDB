@@ -248,7 +248,11 @@ class ShowSimklAdapter(
                 holder.showRating?.rating = ratingVal
 
                 val genreIdsString = showData.optString(KEY_GENRES, "[]")
-                val genreIds = if (genreIdsString.startsWith("[")) JSONArray(genreIdsString) else JSONArray()
+                val genreIds = try {
+                    if (genreIdsString.startsWith("[")) JSONArray(genreIdsString) else JSONArray()
+                } catch (_: JSONException) {
+                    JSONArray()
+                }
                 val genrePrefs = context.getSharedPreferences("GenreList", Context.MODE_PRIVATE)
                 val genreNames = StringBuilder()
 
@@ -635,31 +639,32 @@ class ShowSimklAdapter(
     }
 
     private fun isEpisodeWatched(showTmdbId: Int, seasonNumber: Int, episodeNumber: Int): Boolean {
-        return SimklDatabaseHelper(context).isEpisodeWatched(showTmdbId, seasonNumber, episodeNumber)
+        return SimklDatabaseHelper(context).use { it.isEpisodeWatched(showTmdbId, seasonNumber, episodeNumber) }
     }
 
     private fun getWatchedEpisodesFromDb(showTmdbId: Int, seasonNumber: Int): MutableList<Int> {
-        return SimklDatabaseHelper(context).getWatchedEpisodesForSeason(showTmdbId, seasonNumber).toMutableList()
+        return SimklDatabaseHelper(context).use { it.getWatchedEpisodesForSeason(showTmdbId, seasonNumber).toMutableList() }
     }
 
     private fun getWatchedEpisodesShow(showTmdbId: Int): List<Pair<Int, Int>> {
-        val dbHelper = SimklDatabaseHelper(context)
-        val db = dbHelper.readableDatabase
-        val cursor = db.query(
-            SimklDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
-            arrayOf(SimklDatabaseHelper.COL_SEASON_NUMBER, SimklDatabaseHelper.COL_EPISODE_NUMBER),
-            "${SimklDatabaseHelper.COL_SHOW_TMDB_ID} = ?",
-            arrayOf(showTmdbId.toString()),
-            null, null, null
-        )
-        val watchedEpisodes = mutableListOf<Pair<Int, Int>>()
-        while (cursor.moveToNext()) {
-            val s = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_SEASON_NUMBER))
-            val e = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_EPISODE_NUMBER))
-            watchedEpisodes.add(Pair(s, e))
+        return SimklDatabaseHelper(context).use { dbHelper ->
+            val db = dbHelper.readableDatabase
+            val watchedEpisodes = mutableListOf<Pair<Int, Int>>()
+            db.query(
+                SimklDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
+                arrayOf(SimklDatabaseHelper.COL_SEASON_NUMBER, SimklDatabaseHelper.COL_EPISODE_NUMBER),
+                "${SimklDatabaseHelper.COL_SHOW_TMDB_ID} = ?",
+                arrayOf(showTmdbId.toString()),
+                null, null, null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val s = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_SEASON_NUMBER))
+                    val e = cursor.getInt(cursor.getColumnIndexOrThrow(SimklDatabaseHelper.COL_EPISODE_NUMBER))
+                    watchedEpisodes.add(Pair(s, e))
+                }
+            }
+            watchedEpisodes
         }
-        cursor.close()
-        return watchedEpisodes
     }
 
     private fun parseSeasonsTmdb(seasonsString: String): List<Int> {
@@ -668,7 +673,7 @@ class ShowSimklAdapter(
     }
 
     private fun parseEpisodesForSeasonTmdb(seasonsString: String, seasonNumber: Int): List<Int> {
-        val regex = Regex("""$seasonNumber\{(\d+(,\d+)*)\}""")
+        val regex = Regex("""(?<!\d)$seasonNumber\{(\d+(,\d+)*)\}""")
         val matchResult = regex.find(seasonsString) ?: return emptyList()
         return matchResult.groupValues[1].split(",").map { it.toInt() }
     }
@@ -698,7 +703,11 @@ class ShowSimklAdapter(
                     .url("https://api.themoviedb.org/3/tv/$seriesId/season/$seasonNumber/episode/$episodeNumber?api_key=$apiKey")
                     .build()
                 val jsonResponse = client.newCall(request).execute().use { response ->
-                    response.body?.string()?.let { JSONObject(it) }
+                    if (response.isSuccessful) {
+                        response.body?.string()?.let { JSONObject(it) }
+                    } else {
+                        null
+                    }
                 }
 
                 if (jsonResponse != null) {

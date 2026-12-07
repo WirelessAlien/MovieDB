@@ -96,9 +96,10 @@ class AccountDataFragmentSimkl : BaseFragment() {
             val token = sharedPreferences.getString("simkl_access_token", null)
             if (!token.isNullOrEmpty()) {
                 val shouldSync = withContext(Dispatchers.IO) {
-                    val db = SimklDatabaseHelper(requireContext())
-                    val lastChecked = db.getSyncActivities()?.lastCheckedMs ?: 0L
-                    System.currentTimeMillis() - lastChecked >= SYNC_THROTTLE_MS
+                    SimklDatabaseHelper(requireContext()).use { db ->
+                        val lastChecked = db.getSyncActivities()?.lastCheckedMs ?: 0L
+                        System.currentTimeMillis() - lastChecked >= SYNC_THROTTLE_MS
+                    }
                 }
                 if (shouldSync && isAdded) {
                     startSimklIncrementalSync()
@@ -251,9 +252,11 @@ class AccountDataFragmentSimkl : BaseFragment() {
                     e.printStackTrace()
                 }
 
-                if (!isAdded || !isResumed) return
+                if (!isAdded || view == null) return
                 binding.swipeRefreshLayout.isRefreshing = false
-                reloadFragment()
+                if (isResumed) {
+                    reloadFragment()
+                }
             }
         }
 

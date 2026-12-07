@@ -180,6 +180,8 @@ class SimklSync(accessToken: String, private val context: Context) {
                             response.close()
                             currentAccessToken = newToken
                             currentRequest = applyHeaders(currentRequest.newBuilder(), newToken, hasBody = currentRequest.body != null).build()
+                            val limiter = if (currentRequest.body != null) postRateLimiter else getRateLimiter
+                            limiter.acquire()
                             continue
                         }
                     }
@@ -251,6 +253,8 @@ class SimklSync(accessToken: String, private val context: Context) {
                                 response.close()
                                 currentAccessToken = newToken
                                 val updatedReq = applyHeaders(request.newBuilder(), newToken, hasBody = request.body != null).build()
+                                val limiter = if (updatedReq.body != null) postRateLimiter else getRateLimiter
+                                limiter.acquire()
                                 executeWithRetryAsync(updatedReq, callback, attempt, waitTimeMs, true)
                                 return@launch
                             }

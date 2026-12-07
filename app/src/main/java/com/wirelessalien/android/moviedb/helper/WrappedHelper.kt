@@ -71,7 +71,9 @@ data class WrappedData(
 
 class WrappedHelper(private val context: Context) {
     private val dbHelper = MovieDatabaseHelper(context)
-    private val standardFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val standardFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        isLenient = false
+    }
     private val displayFormat = SimpleDateFormat("MMM d", Locale.getDefault())
 
     fun calculateWrappedData(year: Int): WrappedData? {
@@ -103,17 +105,31 @@ class WrappedHelper(private val context: Context) {
                    m.${MovieDatabaseHelper.COLUMN_GENRES},
                    m.${MovieDatabaseHelper.COLUMN_MOVIES_ID},
                    m.${MovieDatabaseHelper.COLUMN_ICON},
-                   m.${MovieDatabaseHelper.COLUMN_IMAGE}
+                   m.${MovieDatabaseHelper.COLUMN_IMAGE},
+                   e.${MovieDatabaseHelper.COLUMN_SEASON_NUMBER},
+                   e.${MovieDatabaseHelper.COLUMN_EPISODE_NUMBER}
             FROM ${MovieDatabaseHelper.TABLE_EPISODES} e
-            INNER JOIN ${MovieDatabaseHelper.TABLE_MOVIES} m 
-              ON e.${MovieDatabaseHelper.COLUMN_MOVIES_ID} = m.${MovieDatabaseHelper.COLUMN_MOVIES_ID}
-              AND m.${MovieDatabaseHelper.COLUMN_MOVIE} = 0
+            INNER JOIN (
+                SELECT ${MovieDatabaseHelper.COLUMN_MOVIES_ID},
+                       MAX(${MovieDatabaseHelper.COLUMN_TITLE}) AS ${MovieDatabaseHelper.COLUMN_TITLE},
+                       MAX(${MovieDatabaseHelper.COLUMN_GENRES}) AS ${MovieDatabaseHelper.COLUMN_GENRES},
+                       MAX(${MovieDatabaseHelper.COLUMN_ICON}) AS ${MovieDatabaseHelper.COLUMN_ICON},
+                       MAX(${MovieDatabaseHelper.COLUMN_IMAGE}) AS ${MovieDatabaseHelper.COLUMN_IMAGE}
+                FROM ${MovieDatabaseHelper.TABLE_MOVIES}
+                WHERE ${MovieDatabaseHelper.COLUMN_MOVIE} = 0
+                GROUP BY ${MovieDatabaseHelper.COLUMN_MOVIES_ID}
+            ) m ON e.${MovieDatabaseHelper.COLUMN_MOVIES_ID} = m.${MovieDatabaseHelper.COLUMN_MOVIES_ID}
             WHERE e.${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} >= ? 
               AND e.${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} < ?
         """
 
         val movieCursor = db.rawQuery(movieQuery, arrayOf(startOfYear, nextYearStart))
-        val episodeCursor = db.rawQuery(episodeQuery, arrayOf(startOfYear, nextYearStart))
+        val episodeCursor = try {
+            db.rawQuery(episodeQuery, arrayOf(startOfYear, nextYearStart))
+        } catch (e: Exception) {
+            movieCursor.close()
+            throw e
+        }
 
         val watchedShowIds = mutableSetOf<Int>()
         val totalMovies = movieCursor.count
@@ -186,6 +202,8 @@ class WrappedHelper(private val context: Context) {
 
         // Process Episodes
         val processedShowGenresForCounts = mutableSetOf<Int>()
+        data class ShowRatingAgg(val title: String, val posterPath: String, val backdropPath: String, var sum: Float = 0f, var count: Int = 0)
+        val showRatingsMap = mutableMapOf<Int, ShowRatingAgg>()
         episodeCursor.use { cursor ->
             while (cursor.moveToNext()) {
                 val title = cursor.getString(0) ?: ""
@@ -195,15 +213,19 @@ class WrappedHelper(private val context: Context) {
                 val movieId = cursor.getInt(4) // TV Show ID
                 val posterPath = cursor.getString(5) ?: ""
                 val backdropPath = cursor.getString(6) ?: ""
+                val seasonNum = cursor.getInt(7)
+                val episodeNum = cursor.getInt(8)
 
                 if (rating > 0) {
-                    totalRating += rating
-                    ratedCount++
+                    val agg = showRatingsMap.getOrPut(movieId) {
+                        ShowRatingAgg(title, posterPath, backdropPath)
+                    }
+                    agg.sum += rating
+                    agg.count++
                     if (rating < lowestRating) {
                         lowestRating = rating
-                        lowestRatedTitle = "$title Episode"
+                        lowestRatedTitle = "$title (S${seasonNum}E${episodeNum})"
                     }
-                    allRatedTitles.add(WrappedRatedItem(title, rating, posterPath, backdropPath))
                 }
 
                 watchedShowIds.add(movieId)
@@ -224,7 +246,16 @@ class WrappedHelper(private val context: Context) {
                         watchEvents.add(WatchEvent(title, dateStr, dateObj, false, posterPath, backdropPath))
                         processDateStats(dateObj, dateStr, monthCounts, dayOfWeekCounts, dateCounts)
                     }
-                } catch (e: Exception) {}
+                } catch (_: Exception) {}
+            }
+        }
+
+        for (agg in showRatingsMap.values) {
+            if (agg.count > 0) {
+                val showAvg = agg.sum / agg.count
+                totalRating += showAvg
+                ratedCount++
+                allRatedTitles.add(WrappedRatedItem(agg.title, showAvg, agg.posterPath, agg.backdropPath))
             }
         }
 
@@ -242,7 +273,7 @@ class WrappedHelper(private val context: Context) {
             )
         }
         
-        val topRatedItems = allRatedTitles.sortedByDescending { it.rating }.distinctBy { it.title }.take(5)
+        val topRatedItems = allRatedTitles.sortedByDescending { it.rating }.distinctBy { "${it.title}|${it.posterPath}" }.take(5)
         val effectiveLowestRatedTitle = if (ratedCount > 1 && lowestRating < (topRatedItems.firstOrNull()?.rating ?: Float.MAX_VALUE)) {
             lowestRatedTitle
         } else {
@@ -369,11 +400,13 @@ class WrappedHelper(private val context: Context) {
     }
 
     private fun getMonthName(month: Int): String {
-        return arrayOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")[month]
+        val months = java.text.DateFormatSymbols(Locale.getDefault()).months
+        return months.getOrNull(month)?.takeIf { it.isNotBlank() } ?: ""
     }
 
     private fun getDayOfWeekName(day: Int): String {
-        return arrayOf("", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")[day]
+        val weekdays = java.text.DateFormatSymbols(Locale.getDefault()).weekdays
+        return weekdays.getOrNull(day)?.takeIf { it.isNotBlank() } ?: ""
     }
     
     fun hasDataForYear(year: Int): Boolean {
@@ -390,9 +423,12 @@ class WrappedHelper(private val context: Context) {
             """
             
             val episodeQuery = """
-                SELECT COUNT(*) FROM ${MovieDatabaseHelper.TABLE_EPISODES}
-                WHERE ${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} >= ? 
-                  AND ${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} < ?
+                SELECT COUNT(*) FROM ${MovieDatabaseHelper.TABLE_EPISODES} e
+                INNER JOIN ${MovieDatabaseHelper.TABLE_MOVIES} m
+                  ON e.${MovieDatabaseHelper.COLUMN_MOVIES_ID} = m.${MovieDatabaseHelper.COLUMN_MOVIES_ID}
+                  AND m.${MovieDatabaseHelper.COLUMN_MOVIE} = 0
+                WHERE e.${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} >= ? 
+                  AND e.${MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE} < ?
             """
             
             var count = 0

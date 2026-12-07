@@ -56,24 +56,13 @@ class GetAccountDetailsSimkl(
     }
 
     suspend fun fetchAccountDetails() {
+        val token = accessToken
+        if (token.isNullOrEmpty() || clientId.isEmpty()) return
+
         withContext(Dispatchers.IO) {
             try {
-                SimklSync.getRateLimiter.acquire()
-                val url = "https://api.simkl.com/users/settings".toHttpUrl().newBuilder()
-                    .addQueryParameter("client_id", clientId)
-                    .addQueryParameter("app-name", "showcase")
-                    .addQueryParameter("app-version", BuildConfig.VERSION_NAME)
-                    .build()
-
-                val request = Request.Builder()
-                    .url(url)
-                    .get()
-                    .addHeader("User-Agent", "ShowCase/${BuildConfig.VERSION_NAME}")
-                    .addHeader("simkl-api-key", clientId)
-                    .addHeader("Authorization", "Bearer $accessToken")
-                    .build()
-
-                client.newCall(request).execute().use { response ->
+                val simklSync = SimklSync(token, context)
+                simklSync.executeGetSync("users/settings").use { response ->
                     if (response.isSuccessful) {
                         val responseBody = response.body?.string() ?: ""
                         val jsonResponse = JSONObject(responseBody)

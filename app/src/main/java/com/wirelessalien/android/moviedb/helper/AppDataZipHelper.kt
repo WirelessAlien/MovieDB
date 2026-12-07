@@ -87,32 +87,31 @@ object AppDataZipHelper {
         relativePath: String,
         zipOut: ZipOutputStream
     ) {
-        zipOut.putNextEntry(ZipEntry(relativePath))
-        try {
-            val docBuilder = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            val doc = FileInputStream(file).use { fis -> docBuilder.parse(fis) }
-            val root = doc.documentElement
-            if (root != null) {
-                val children = root.childNodes
-                for (i in children.length - 1 downTo 0) {
-                    val node = children.item(i)
-                    if (node.nodeType == org.w3c.dom.Node.ELEMENT_NODE) {
-                        val nameAttr = (node as org.w3c.dom.Element).getAttribute("name")
-                        if (nameAttr in sensitivePrefKeys) {
-                            root.removeChild(node)
-                        }
+        val sanitizedBytes = java.io.ByteArrayOutputStream()
+        val docBuilder = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        val doc = FileInputStream(file).use { fis -> docBuilder.parse(fis) }
+        val root = doc.documentElement
+        if (root != null) {
+            val children = root.childNodes
+            for (i in children.length - 1 downTo 0) {
+                val node = children.item(i)
+                if (node.nodeType == org.w3c.dom.Node.ELEMENT_NODE) {
+                    val nameAttr = (node as org.w3c.dom.Element).getAttribute("name")
+                    if (nameAttr in sensitivePrefKeys) {
+                        root.removeChild(node)
                     }
                 }
             }
-            val transformer = javax.xml.transform.TransformerFactory.newInstance().newTransformer()
-            transformer.transform(
-                javax.xml.transform.dom.DOMSource(doc),
-                javax.xml.transform.stream.StreamResult(zipOut)
-            )
-        } catch (_: Exception) {
-            FileInputStream(file).use { fis ->
-                fis.copyTo(zipOut)
-            }
+        }
+        val transformer = javax.xml.transform.TransformerFactory.newInstance().newTransformer()
+        transformer.transform(
+            javax.xml.transform.dom.DOMSource(doc),
+            javax.xml.transform.stream.StreamResult(sanitizedBytes)
+        )
+
+        zipOut.putNextEntry(ZipEntry(relativePath))
+        try {
+            sanitizedBytes.writeTo(zipOut)
         } finally {
             zipOut.closeEntry()
         }
@@ -249,10 +248,12 @@ object AppDataZipHelper {
                     val topDir = canonicalRelative.substringBefore('/')
                     val fileName = targetFile.name
 
-                    if (topDir in allowedDirectories &&
+                    if (canonicalRelative.contains('/') &&
+                        topDir in allowedDirectories &&
                         fileName != "webdav_prefs.xml" &&
                         fileName != "billing_prefs.xml" &&
-                        fileName != "androidx.work.util.preferences.xml"
+                        fileName != "androidx.work.util.preferences.xml" &&
+                        !(topDir == "databases" && SQLITE_AUX_SUFFIXES.any { fileName.endsWith(it) })
                     ) {
                         targetFile.parentFile?.mkdirs()
                         FileOutputStream(targetFile).use { fos ->
@@ -262,12 +263,62 @@ object AppDataZipHelper {
                             File("${targetFile.absolutePath}-wal").delete()
                             File("${targetFile.absolutePath}-shm").delete()
                             File("${targetFile.absolutePath}-journal").delete()
+                        } else if (topDir == "shared_prefs" && fileName.endsWith(".xml", ignoreCase = true)) {
+                            reloadSharedPreferencesFromXml(context, targetFile)
                         }
                     }
                 }
                 zipIn.closeEntry()
                 entry = zipIn.nextEntry
             }
+        }
+    }
+
+    private fun reloadSharedPreferencesFromXml(context: Context, xmlFile: File) {
+        val prefName = xmlFile.name.removeSuffix(".xml")
+        try {
+            val docBuilder = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            val doc = FileInputStream(xmlFile).use { fis -> docBuilder.parse(fis) }
+            val root = doc.documentElement ?: return
+
+            val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            for (key in prefs.all.keys) {
+                if (key !in sensitivePrefKeys) {
+                    editor.remove(key)
+                }
+            }
+
+            val children = root.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i)
+                if (node.nodeType != org.w3c.dom.Node.ELEMENT_NODE) continue
+                val element = node as org.w3c.dom.Element
+                val key = element.getAttribute("name")
+                if (key.isEmpty() || key in sensitivePrefKeys) continue
+
+                when (element.tagName) {
+                    "string" -> editor.putString(key, element.textContent)
+                    "int" -> element.getAttribute("value").toIntOrNull()?.let { editor.putInt(key, it) }
+                    "long" -> element.getAttribute("value").toLongOrNull()?.let { editor.putLong(key, it) }
+                    "float" -> element.getAttribute("value").toFloatOrNull()?.let { editor.putFloat(key, it) }
+                    "boolean" -> editor.putBoolean(key, element.getAttribute("value").toBoolean())
+                    "set" -> {
+                        val setValues = HashSet<String>()
+                        val setChildren = element.childNodes
+                        for (j in 0 until setChildren.length) {
+                            val child = setChildren.item(j)
+                            if (child.nodeType == org.w3c.dom.Node.ELEMENT_NODE && child.nodeName == "string") {
+                                setValues.add(child.textContent)
+                            }
+                        }
+                        editor.putStringSet(key, setValues)
+                    }
+                }
+            }
+            editor.commit()
+        } catch (_: Exception) {
+            // Best-effort in-memory reload
         }
     }
 }

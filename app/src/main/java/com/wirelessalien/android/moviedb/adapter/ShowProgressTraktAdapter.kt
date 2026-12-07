@@ -367,8 +367,8 @@ class ShowProgressTraktAdapter(
                                    response.use {
                                        val isSuccessful = it.isSuccessful
                                        val msg = it.message
-                                       Handler(Looper.getMainLooper()).post {
-                                           if (isSuccessful) {
+                                       if (isSuccessful) {
+                                           CoroutineScope(Dispatchers.IO).launch {
                                                TraktDatabaseHelper(context).use { dbHelper ->
                                                    val title = showData.optString("show_title")
                                                    val traktId = showData.optInt("trakt_id")
@@ -380,44 +380,52 @@ class ShowProgressTraktAdapter(
                                                            dbHelper.addEpisodeToWatched(traktId, tmdbId, season, episodeNumber, currentDateTime)
                                                        }
                                                        dbHelper.addEpisodeToWatchedTable(tmdbId, traktId, "show", title, currentDateTime)
-                                                       Toast.makeText(context, R.string.season_marked_watched, Toast.LENGTH_SHORT).show()
                                                    } else {
                                                        episodes.forEach { episodeNumber ->
                                                            dbHelper.removeEpisodeFromHistory(tmdbId, season, episodeNumber)
                                                            dbHelper.removeEpisodeFromWatched(tmdbId, season, episodeNumber)
                                                        }
-                                                       Toast.makeText(context, R.string.season_marked_unwatched, Toast.LENGTH_SHORT).show()
                                                    }
                                                }
 
-                                           // Update the UI
-                                           bottomSheetBinding?.seasonActionButton?.let { seasonButton ->
-                                               seasonButton.text = context.getString(
-                                                   if (endpoint == ACTION_MARK_SEASON_WATCHED)
-                                                       R.string.mark_season_unwatched
-                                                   else
-                                                       R.string.mark_season_watched
-                                               )
-                                               seasonButton.icon = AppCompatResources.getDrawable(
-                                                   context,
-                                                   if (endpoint == ACTION_MARK_SEASON_WATCHED)
-                                                       R.drawable.ic_close
-                                                   else
-                                                       R.drawable.ic_done_2
-                                               )
-                                           }
+                                               withContext(Dispatchers.Main) {
+                                                   Toast.makeText(
+                                                       context,
+                                                       if (endpoint == ACTION_MARK_SEASON_WATCHED) R.string.season_marked_watched else R.string.season_marked_unwatched,
+                                                       Toast.LENGTH_SHORT
+                                                   ).show()
 
-                                           // Refresh the episode list
-                                           currentEpisodeAdapter?.let { adapter ->
-                                               val newWatchedStatus = endpoint == ACTION_MARK_SEASON_WATCHED
-                                               episodes.forEach { episodeNumber ->
-                                                   adapter.updateEpisodeWatched(episodeNumber, newWatchedStatus)
+                                                   // Update the UI
+                                                   bottomSheetBinding?.seasonActionButton?.let { seasonButton ->
+                                                       seasonButton.text = context.getString(
+                                                           if (endpoint == ACTION_MARK_SEASON_WATCHED)
+                                                               R.string.mark_season_unwatched
+                                                           else
+                                                               R.string.mark_season_watched
+                                                       )
+                                                       seasonButton.icon = AppCompatResources.getDrawable(
+                                                           context,
+                                                           if (endpoint == ACTION_MARK_SEASON_WATCHED)
+                                                               R.drawable.ic_close
+                                                           else
+                                                               R.drawable.ic_done_2
+                                                       )
+                                                   }
+
+                                                   // Refresh the episode list
+                                                   currentEpisodeAdapter?.let { adapter ->
+                                                       val newWatchedStatus = endpoint == ACTION_MARK_SEASON_WATCHED
+                                                       episodes.forEach { episodeNumber ->
+                                                           adapter.updateEpisodeWatched(episodeNumber, newWatchedStatus)
+                                                       }
+                                                   }
                                                }
                                            }
                                        } else {
-                                           Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                           Handler(Looper.getMainLooper()).post {
+                                               Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                           }
                                        }
-                                   }
                                    }
                                }
                            })

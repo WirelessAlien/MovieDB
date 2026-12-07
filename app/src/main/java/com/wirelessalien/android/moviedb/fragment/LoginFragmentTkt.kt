@@ -163,7 +163,11 @@ class LoginFragmentTkt : BottomSheetDialogFragment() {
         val authUrl = "https://trakt.tv/oauth/authorize?response_type=code&client_id=$currentClientId&redirect_uri=$redirectUri&state=$state&code_challenge=$codeChallenge&code_challenge_method=S256"
 
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
-        startActivity(intent)
+        try {
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, getString(R.string.no_browser_available), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun generateRandomUrlSafeString(length: Int): String {

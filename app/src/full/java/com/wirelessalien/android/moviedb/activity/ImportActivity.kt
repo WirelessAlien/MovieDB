@@ -115,34 +115,29 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
                 
                 Toast.makeText(this, getString(R.string.file_picked_success), Toast.LENGTH_SHORT).show()
                 try {
-                    val inputStream = contentResolver.openInputStream(archiveFileUri!!)
-                    val cacheFile = File(cacheDir, fileName)
-                    val fileOutputStream = FileOutputStream(cacheFile)
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var length: Int
-                    while (inputStream!!.read(buffer).also { length = it } > 0) {
-                        fileOutputStream.write(buffer, 0, length)
-                    }
-                    fileOutputStream.close()
-                    inputStream.close()
+                    contentResolver.openInputStream(archiveFileUri!!)?.use { inputStream ->
+                        val cacheFile = File(cacheDir, fileName)
+                        FileOutputStream(cacheFile).use { fileOutputStream ->
+                            inputStream.copyTo(fileOutputStream)
+                        }
 
-                    // Check if file has extension, if not try to detect it
-                    if (!cacheFile.name.endsWith(".db", true) && !cacheFile.name.endsWith(".csv", true) && !cacheFile.name.endsWith(".zip", true)) {
-                        if (isSQLite(cacheFile)) {
-                            val newFile = File(cacheDir, "$fileName.db")
-                            cacheFile.renameTo(newFile)
-                        } else if (isZipFile(cacheFile)) {
-                            val newFile = File(cacheDir, "$fileName.zip")
-                            cacheFile.renameTo(newFile)
-                        } else {
-                            val mimeType = contentResolver.getType(archiveFileUri)
-                            if (mimeType != null && (mimeType == "text/csv" || mimeType == "text/comma-separated-values")) {
-                                val newFile = File(cacheDir, "$fileName.csv")
+                        // Check if file has extension, if not try to detect it
+                        if (!cacheFile.name.endsWith(".db", true) && !cacheFile.name.endsWith(".csv", true) && !cacheFile.name.endsWith(".zip", true)) {
+                            if (isSQLite(cacheFile)) {
+                                val newFile = File(cacheDir, "$fileName.db")
                                 cacheFile.renameTo(newFile)
+                            } else if (isZipFile(cacheFile)) {
+                                val newFile = File(cacheDir, "$fileName.zip")
+                                cacheFile.renameTo(newFile)
+                            } else {
+                                val mimeType = contentResolver.getType(archiveFileUri)
+                                if (mimeType != null && (mimeType == "text/csv" || mimeType == "text/comma-separated-values")) {
+                                    val newFile = File(cacheDir, "$fileName.csv")
+                                    cacheFile.renameTo(newFile)
+                                }
                             }
                         }
                     }
-
                 } catch (e: IOException) {
                     e.printStackTrace()
                 }
@@ -198,9 +193,6 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
 
         val backupFileType = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getString("backup_file_type", "DB")
         val fileName = when (backupFileType) {
-            "JSON" -> "movies.json"
-            "CSV (Movies and Shows)" -> "movies.csv"
-            "CSV (All Data)" -> "movies_with_episodes.csv"
             "ZIP (Complete App Data)", "ZIP" -> "app_data_backup.zip"
             else -> "movies.db"
         }
@@ -225,7 +217,7 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         }
 
         binding.progressIndicator.visibility = View.VISIBLE
-        CoroutineScope(Dispatchers.IO).launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val isZip = fileName.endsWith(".zip", true) || url.endsWith(".zip", true)
                 val tempFile = File(cacheDir, if (isZip) "webdav_backup.zip" else "webdav_backup.db")
@@ -324,7 +316,7 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
             .setApplicationName(getString(R.string.app_name))
             .build()
 
-        CoroutineScope(Dispatchers.IO).launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val backupFileType = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this@ImportActivity).getString("backup_file_type", "DB")
                 val preferZip = backupFileType == "ZIP (Complete App Data)" || backupFileType == "ZIP"
@@ -360,7 +352,7 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
                             // Set up a progress listener
                             request.mediaHttpDownloader.setProgressListener { downloader ->
                                 val progress = (downloader.progress * 100).toInt()
-                                CoroutineScope(Dispatchers.Main).launch {
+                                lifecycleScope.launch(Dispatchers.Main) {
                                     binding.progressIndicator.visibility = View.VISIBLE
                                     binding.progressIndicator.progress = progress
                                 }
@@ -503,17 +495,25 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         positiveButton.isEnabled = false
 
         lifecycleScope.launch {
-            val getTmdbDetails = GetTmdbDetailsSaved(this@ImportActivity, tmdbApiKey ?: "")
-            getTmdbDetails.fetchAndSaveTmdbDetails { showTitle, progress ->
-                lifecycleScope.launch(Dispatchers.Main) {
-                    binding.progressText.text = getString(R.string.fetching_show_data, showTitle)
-                    binding.progressIndicator.progress = progress
+            try {
+                val getTmdbDetails = GetTmdbDetailsSaved(this@ImportActivity, tmdbApiKey ?: "")
+                getTmdbDetails.fetchAndSaveTmdbDetails { showTitle, progress ->
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        binding.progressText.text = getString(R.string.fetching_show_data, showTitle)
+                        binding.progressIndicator.progress = progress
+                    }
                 }
-            }
-            withContext(Dispatchers.Main) {
-                binding.progressText.text = getString(R.string.database_import_successful)
-                binding.progressIndicator.visibility = View.GONE
-                positiveButton.isEnabled = true
+                withContext(Dispatchers.Main) {
+                    binding.progressText.text = getString(R.string.database_import_successful)
+                    binding.progressIndicator.visibility = View.GONE
+                    positiveButton.isEnabled = true
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    binding.progressText.text = getString(R.string.could_not_import_backup, e.message ?: "")
+                    binding.progressIndicator.visibility = View.GONE
+                    positiveButton.isEnabled = true
+                }
             }
         }
     }

@@ -74,13 +74,6 @@ class SyncProviderBottomSheet : BottomSheetDialogFragment() {
             binding.forceLocalSync.isEnabled = !isChecked
         }
 
-        binding.forceLocalSync.setOnCheckedChangeListener { _, isChecked ->
-            preferences.edit { putBoolean("force_local_sync", isChecked) }
-            if (isChecked) {
-                preferences.edit { putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, false) }
-            }
-        }
-
         binding.buttonOk.setOnClickListener {
             val selectedProvider = when {
                 binding.radioLocal.isChecked -> "local"
@@ -92,6 +85,7 @@ class SyncProviderBottomSheet : BottomSheetDialogFragment() {
 
             val forceLocal = binding.forceLocalSync.isChecked
             preferences.edit {
+                putBoolean("force_local_sync", forceLocal)
                 when (selectedProvider) {
                     "local" -> {
                         putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)

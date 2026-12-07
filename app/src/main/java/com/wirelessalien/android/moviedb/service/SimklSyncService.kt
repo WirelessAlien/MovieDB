@@ -67,7 +67,14 @@ class SimklSyncService : Service() {
                 val forceFullSync = intent.getBooleanExtra(EXTRA_FORCE_FULL_SYNC, false)
                 startForegroundService(accessToken, clientId, tmdbApi, forceFullSync)
             }
-            ACTION_STOP_SERVICE -> stopSelf()
+            ACTION_STOP_SERVICE -> {
+                val fallbackNotification = NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setContentTitle(getString(R.string.refresh))
+                    .setSmallIcon(R.drawable.ic_refresh)
+                    .build()
+                startForeground(NOTIFICATION_ID, fallbackNotification)
+                stopSelf()
+            }
             else -> {
                 val fallbackNotification = NotificationCompat.Builder(this, CHANNEL_ID)
                     .setContentTitle(getString(R.string.refresh))
@@ -90,12 +97,12 @@ class SimklSyncService : Service() {
     ) {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        fun updateNotification(message: String) {
+        fun updateNotification(message: String, ongoing: Boolean = true) {
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle(getString(R.string.refresh))
                 .setContentText(message)
                 .setSmallIcon(R.drawable.ic_refresh)
-                .setOngoing(true)
+                .setOngoing(ongoing)
                 .build()
             notificationManager.notify(NOTIFICATION_ID, notification)
         }
@@ -109,7 +116,9 @@ class SimklSyncService : Service() {
 
         startForeground(NOTIFICATION_ID, initialNotification)
 
-        activeSyncCount.incrementAndGet()
+        if (!activeSyncCount.compareAndSet(0, 1)) {
+            return
+        }
         getSimklSyncData = GetSimklSyncData(this, accessToken, clientId)
 
         serviceScope.launch {
@@ -123,17 +132,16 @@ class SimklSyncService : Service() {
                     updateNotification(progressData)
                 }
 
-                updateNotification(getString(R.string.sync_completed))
+                updateNotification(getString(R.string.sync_completed), ongoing = false)
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
-                if (activeSyncCount.decrementAndGet() <= 0) {
-                    val intent = Intent(ACTION_SERVICE_COMPLETED).apply {
-                        setPackage(packageName)
-                    }
-                    sendBroadcast(intent)
-                    stopSelf()
+                activeSyncCount.set(0)
+                val intent = Intent(ACTION_SERVICE_COMPLETED).apply {
+                    setPackage(packageName)
                 }
+                sendBroadcast(intent)
+                stopSelf()
             }
         }
     }

@@ -41,6 +41,8 @@ class SimklAutoSyncWorker(
             val syncManager = SimklAutoSyncManager(applicationContext)
             syncManager.syncMediaToSimkl()
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.retry()
         }

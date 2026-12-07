@@ -95,7 +95,9 @@ class SimklEpisodeBottomSheetFragment :
             initialEpisodeNumber = it.getInt("episodeNumber")
             showTitle = it.getString("show_title", "")
             isMovie = it.getBoolean("isMovie", false)
-            movieDataObject = it.getString("showObject")?.let { objStr -> JSONObject(objStr) }
+            movieDataObject = it.getString("showObject")?.let { objStr ->
+                try { JSONObject(objStr) } catch (_: Exception) { null }
+            }
         }
 
         val preferences = PreferenceManager.getDefaultSharedPreferences(requireContext())
@@ -126,16 +128,19 @@ class SimklEpisodeBottomSheetFragment :
                         val episodes = TmdbDetailsDatabaseHelper(requireContext()).use {
                             it.getEpisodesForSeason(showId, sNum)
                         }
-                        val watchedEpisodes = SimklDatabaseHelper(requireContext())
-                            .getWatchedEpisodesForSeason(showId, sNum).toMutableList()
+                        val watchedEpisodes = SimklDatabaseHelper(requireContext()).use {
+                            it.getWatchedEpisodesForSeason(showId, sNum).toMutableList()
+                        }
 
+                        val latestToken = PreferenceManager.getDefaultSharedPreferences(requireContext())
+                            .getString("simkl_access_token", null) ?: simklAccessToken ?: ""
                         val episodeAdapter = EpisodeSimklAdapter(
                             episodes,
                             watchedEpisodes,
                             showData,
                             sNum,
                             requireContext(),
-                            simklAccessToken ?: "",
+                            latestToken,
                             this@SimklEpisodeBottomSheetFragment
                         )
                         binding.recyclerViewEpisodes.adapter = episodeAdapter
@@ -161,13 +166,15 @@ class SimklEpisodeBottomSheetFragment :
     ) {
         binding.chipEpS.text = "S${seasonNumber}:E${episodeNumber}"
 
-        val isWatched = SimklDatabaseHelper(requireContext())
-            .isEpisodeWatched(tvShowId, seasonNumber, episodeNumber)
+        val isWatched = SimklDatabaseHelper(requireContext()).use {
+            it.isEpisodeWatched(tvShowId, seasonNumber, episodeNumber)
+        }
         updateWatchedIcon(isWatched)
 
         binding.addToWatched.setOnClickListener {
-            val isCurrentlyWatched = SimklDatabaseHelper(requireContext())
-                .isEpisodeWatched(tvShowId, seasonNumber, episodeNumber)
+            val isCurrentlyWatched = SimklDatabaseHelper(requireContext()).use {
+                it.isEpisodeWatched(tvShowId, seasonNumber, episodeNumber)
+            }
             val currentDateTime = android.icu.text.SimpleDateFormat(
                 "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
                 Locale.ENGLISH
@@ -229,11 +236,12 @@ class SimklEpisodeBottomSheetFragment :
                                         db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
                                     }
                                 }
-                                addItemtoTmdb()
+                                addItemtoTmdb(appCtx)
                             }
                         }
                     }
                     activity?.runOnUiThread {
+                        if (!isAdded || _binding == null) return@runOnUiThread
                         if (isSuccess) {
                             val newStatus = endpoint == "sync/history"
                             updateWatchedIcon(newStatus)
@@ -248,51 +256,48 @@ class SimklEpisodeBottomSheetFragment :
         fetchAndDisplayEpisodeDetails(tvShowId, seasonNumber, episodeNumber)
     }
 
-    private fun addItemtoTmdb() {
-        val dbHelper = TmdbDetailsDatabaseHelper(requireContext())
-        val tmdbId = movieDataObject?.optInt("id") ?: showId
-        val name = if (isMovie) movieDataObject?.optString("title") else movieDataObject?.optString("name")
-        val backdropPath = movieDataObject?.optString("backdrop_path")
-        val posterPath = movieDataObject?.optString("poster_path")
-        val summary = movieDataObject?.optString("overview")
-        val voteAverage = movieDataObject?.optDouble("vote_average")
-        val type = if (isMovie) "movie" else "show"
-        val releaseDate = if (isMovie) movieDataObject?.optString("release_date") else movieDataObject?.optString("first_air_date")
-        val genreIds = movieDataObject?.optJSONArray("genres")?.let { genresArray ->
-            val ids = (0 until genresArray.length()).joinToString(",") { i ->
-                genresArray.getJSONObject(i).getInt("id").toString()
+    private fun addItemtoTmdb(appCtx: android.content.Context) {
+        TmdbDetailsDatabaseHelper(appCtx).use { dbHelper ->
+            val tmdbId = movieDataObject?.optInt("id") ?: showId
+            val name = if (isMovie) movieDataObject?.optString("title") else movieDataObject?.optString("name")
+            val backdropPath = movieDataObject?.optString("backdrop_path")
+            val posterPath = movieDataObject?.optString("poster_path")
+            val summary = movieDataObject?.optString("overview")
+            val voteAverage = movieDataObject?.optDouble("vote_average")
+            val type = if (isMovie) "movie" else "show"
+            val releaseDate = if (isMovie) movieDataObject?.optString("release_date") else movieDataObject?.optString("first_air_date")
+            val genreIds = movieDataObject?.optJSONArray("genres")?.let { genresArray ->
+                val ids = (0 until genresArray.length()).mapNotNull { i ->
+                    genresArray.optJSONObject(i)?.optInt("id", -1)?.takeIf { it != -1 }?.toString()
+                }
+                "[${ids.joinToString(",")}]"
             }
-            "[$ids]"
-        }
-        val seasonEpisodeCount = movieDataObject?.optJSONArray("seasons")
-        val seasonsEpisodes = StringBuilder()
+            val seasonEpisodeCount = movieDataObject?.optJSONArray("seasons")
+            val seasonParts = mutableListOf<String>()
 
-        for (i in 0 until (seasonEpisodeCount?.length() ?: 0)) {
-            val season = seasonEpisodeCount?.getJSONObject(i)
-            val seasonNum = season?.getInt("season_number")
-            if (seasonNum == 0) continue
+            for (i in 0 until (seasonEpisodeCount?.length() ?: 0)) {
+                val season = seasonEpisodeCount?.optJSONObject(i) ?: continue
+                val seasonNum = season.optInt("season_number", 0)
+                if (seasonNum == 0) continue
 
-            val episodeCount = season?.getInt("episode_count") ?: 0
-            val episodesList = (1..episodeCount).toList()
-
-            seasonsEpisodes.append("$seasonNum{${episodesList.joinToString(",")}}")
-            if (i < (seasonEpisodeCount?.length() ?: 0) - 1) {
-                seasonsEpisodes.append(",")
+                val episodeCount = season.optInt("episode_count", 0)
+                val episodesList = (1..episodeCount).toList()
+                seasonParts.add("$seasonNum{${episodesList.joinToString(",")}}")
             }
-        }
 
-        dbHelper.addItem(
-            tmdbId,
-            name ?: showTitle,
-            backdropPath ?: "",
-            posterPath ?: "",
-            summary ?: "",
-            voteAverage ?: 0.0,
-            releaseDate ?: "",
-            genreIds ?: "",
-            seasonsEpisodes.toString(),
-            type
-        )
+            dbHelper.addItem(
+                tmdbId,
+                name ?: showTitle,
+                backdropPath ?: "",
+                posterPath ?: "",
+                summary ?: "",
+                voteAverage ?: 0.0,
+                releaseDate ?: "",
+                genreIds ?: "",
+                seasonParts.joinToString(","),
+                type
+            )
+        }
     }
 
     override fun onEpisodeWatchedStatusChanged(
@@ -316,6 +321,7 @@ class SimklEpisodeBottomSheetFragment :
         seasonNumber: Int,
         episodeNumber: Int
     ) {
+        if (apiKey.isNullOrEmpty()) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val client = NetworkClient.client
@@ -323,7 +329,11 @@ class SimklEpisodeBottomSheetFragment :
                     .url("https://api.themoviedb.org/3/tv/$seriesId/season/$seasonNumber/episode/$episodeNumber?api_key=$apiKey")
                     .build()
                 val jsonResponse = client.newCall(request).execute().use { response ->
-                    response.body?.string()?.let { JSONObject(it) }
+                    if (response.isSuccessful) {
+                        response.body?.string()?.let { JSONObject(it) }
+                    } else {
+                        null
+                    }
                 }
 
                 withContext(Dispatchers.Main) {

@@ -221,10 +221,14 @@ class EpisodeTraktAdapter(
                             withContext(Dispatchers.Main) {
                                 if (endpoint == "sync/history") {
                                     watchedEpisodes.add(episodeNumber)
-                                    holder.episodeStatusButton.setImageResource(R.drawable.ic_done_2)
                                 } else if (endpoint == "sync/history/remove") {
                                     watchedEpisodes.remove(episodeNumber)
-                                    holder.episodeStatusButton.setImageResource(R.drawable.ic_close)
+                                }
+                                val pos = holder.bindingAdapterPosition
+                                if (pos != RecyclerView.NO_POSITION && episodes.getOrNull(pos) == episodeNumber) {
+                                    holder.episodeStatusButton.setImageResource(
+                                        if (endpoint == "sync/history") R.drawable.ic_done_2 else R.drawable.ic_close
+                                    )
                                 }
                                 listener.onEpisodeWatchedStatusChanged(showData.optInt("id"), seasonNumber, episodeNumber, isWatched)
                                 Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()

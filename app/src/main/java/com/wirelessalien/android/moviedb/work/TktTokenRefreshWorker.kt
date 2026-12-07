@@ -50,7 +50,7 @@ class TktTokenRefreshWorker(
         val clientId = ConfigHelper.getConfigValue(applicationContext, "client_id")
         val redirectUri = "trakt.wirelessalien.showcase://callback"
 
-        if (refreshToken != null && clientId != null) {
+        if (!refreshToken.isNullOrEmpty() && !clientId.isNullOrEmpty()) {
             val requestBody = FormBody.Builder()
                 .add("refresh_token", refreshToken)
                 .add("client_id", clientId)
@@ -64,52 +64,73 @@ class TktTokenRefreshWorker(
                 .build()
 
             val client = com.wirelessalien.android.moviedb.NetworkClient.client
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val responseBody = response.body?.string()
-                    val jsonObject = responseBody?.let { JSONObject(it) }
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val responseBody = response.body?.string()
+                        if (responseBody.isNullOrEmpty()) {
+                            return@withContext Result.retry()
+                        }
+                        val jsonObject = JSONObject(responseBody)
+                        val accessToken = jsonObject.optString("access_token", "")
+                        val newRefreshToken = jsonObject.optString("refresh_token", "")
+                        if (accessToken.isEmpty() || newRefreshToken.isEmpty()) {
+                            return@withContext Result.failure()
+                        }
 
-                    val tokenResponse = TktTokenResponse(
-                        accessToken = jsonObject?.optString("access_token") ?: "",
-                        refreshToken = jsonObject?.optString("refresh_token") ?: "",
-                        expiresIn = jsonObject?.optLong("expires_in") ?: 0L,
-                        createdAt = jsonObject?.optLong("created_at") ?: (System.currentTimeMillis() / 1000)
-                    )
+                        val expiresIn = jsonObject.optLong("expires_in", 0L)
+                        val createdAt = if (jsonObject.has("created_at")) {
+                            jsonObject.optLong("created_at")
+                        } else {
+                            System.currentTimeMillis() / 1000
+                        }
 
-                    // Save new token data
-                    preferences.edit().apply {
-                        putString("trakt_access_token", tokenResponse.accessToken)
-                        putString("trakt_refresh_token", tokenResponse.refreshToken)
-                        putLong("token_expires_in", tokenResponse.expiresIn)
-                        putLong("token_created_at", tokenResponse.createdAt)
-                        apply()
-                    }
+                        val tokenResponse = TktTokenResponse(
+                            accessToken = accessToken,
+                            refreshToken = newRefreshToken,
+                            expiresIn = expiresIn,
+                            createdAt = createdAt
+                        )
 
-                    // Schedule next refresh
-                    val constraints = Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
+                        // Save new token data
+                        preferences.edit().apply {
+                            putString("trakt_access_token", tokenResponse.accessToken)
+                            putString("trakt_refresh_token", tokenResponse.refreshToken)
+                            putLong("token_expires_in", tokenResponse.expiresIn)
+                            putLong("token_created_at", tokenResponse.createdAt)
+                            apply()
+                        }
 
-                    val refreshDelay = (tokenResponse.expiresIn - 3600).coerceAtLeast(60) // Refresh 1 hour before expiration
+                        // Schedule next refresh
+                        val constraints = Constraints.Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build()
 
-                    val nextRefreshWork = OneTimeWorkRequestBuilder<TktTokenRefreshWorker>()
-                        .setInitialDelay(refreshDelay, TimeUnit.SECONDS)
-                        .setConstraints(constraints)
-                        .build()
+                        val refreshDelay = (tokenResponse.expiresIn - 3600).coerceAtLeast(60) // Refresh 1 hour before expiration
 
-                    WorkManager.getInstance(applicationContext).apply {
-                        cancelAllWorkByTag("token_refresh")
-                        enqueueUniqueWork(
+                        val nextRefreshWork = OneTimeWorkRequestBuilder<TktTokenRefreshWorker>()
+                            .setInitialDelay(refreshDelay, TimeUnit.SECONDS)
+                            .setConstraints(constraints)
+                            .addTag("token_refresh")
+                            .build()
+
+                        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                             "token_refresh",
                             ExistingWorkPolicy.REPLACE,
                             nextRefreshWork
                         )
-                    }
 
-                    return@withContext Result.success()
-                } else {
-                    return@withContext Result.failure()
+                        return@withContext Result.success()
+                    } else if (response.code == 429 || response.code >= 500) {
+                        return@withContext Result.retry()
+                    } else {
+                        return@withContext Result.failure()
+                    }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext Result.retry()
             }
         } else {
             return@withContext Result.failure()

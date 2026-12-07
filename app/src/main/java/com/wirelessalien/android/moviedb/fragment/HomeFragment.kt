@@ -551,20 +551,11 @@ class HomeFragment : BaseFragment() {
         val hasShown = prefs.getBoolean("wrapped_promo_shown", false)
         
         if (!hasShown) {
-            val dbHelper = com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper(requireContext())
-            val cursor = dbHelper.readableDatabase.rawQuery("SELECT COUNT(*) FROM ${com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper.TABLE_MOVIES} WHERE ${com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper.COLUMN_MOVIE} = 1", null)
-            var movieCount = 0
-            cursor.use {
-                if (it.moveToFirst()) {
-                    movieCount = it.getInt(0)
-                }
-            }
-            
-            if (movieCount >= 10) {
+            val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            if (com.wirelessalien.android.moviedb.helper.WrappedHelper(requireContext()).hasDataForYear(currentYear)) {
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
                     .setView(R.layout.dialog_wrapped_promo)
                     .setPositiveButton(R.string.wrapped_promo_open) { _, _ ->
-                        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
                         val intent = android.content.Intent(requireContext(), com.wirelessalien.android.moviedb.activity.YearWrappedActivity::class.java).apply {
                             putExtra("year", currentYear)
                         }
@@ -572,7 +563,7 @@ class HomeFragment : BaseFragment() {
                     }
                     .setNegativeButton(R.string.wrapped_promo_dismiss, null)
                     .show()
-                    
+
                 prefs.edit().putBoolean("wrapped_promo_shown", true).apply()
             }
         }
