@@ -74,7 +74,7 @@ The app allows you to filter shows based on genre, release dates, and more. Deta
 
 **Data Management:**
 -   **Import/Export:** Support for JSON, CSV, and database backup formats (Local, WebDAV)
--   **Google Drive Backup:** (ShowCase Plus) Back up your database to Google Drive
+-   **Google Drive Backup:** (ShowCase +) Back up your database to Google Drive
 -   **External Data Import:** Import data from other apps (more on [Wiki](https://github.com/WirelessAlien/MovieDB/wiki/Frequently-Asked-Questions-(FAQ)#can-i-import-a-database-from-another-application))
 
 **Community:**
@@ -105,15 +105,15 @@ You can download and install ShowCase from the following sources:
 
 | Source            | Link                                                                                                                                               | Notes                                                     |
 | :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------- |
-| **GitHub Releases** | [<img src="https://img.shields.io/github/v/release/WirelessAlien/MovieDB?label=Latest%20Release&style=for-the-badge" alt="GitHub release"/>](https://github.com/WirelessAlien/MovieDB/releases/latest) | Standard version & ShowCase Plus (with GDrive backup)     |
+| **GitHub Releases** | [<img src="https://img.shields.io/github/v/release/WirelessAlien/MovieDB?label=Latest%20Release&style=for-the-badge" alt="GitHub release"/>](https://github.com/WirelessAlien/MovieDB/releases/latest) | Standard version & ShowCase + (with GDrive backup)     |
 | **F-Droid**          | [<img src="https://img.shields.io/f-droid/v/com.wirelessalien.android.moviedb.svg?style=for-the-badge" alt="F-Droid"/>](https://f-droid.org/packages/com.wirelessalien.android.moviedb/) | Standard version, no GDrive backup                        |
-| **Google Play**      | [<img src="https://img.shields.io/badge/Play%20Store-Download-black?style=for-the-badge&logo=googleplay" alt="Play Store"/>](https://play.google.com/store/apps/details?id=com.wirelessalien.android.moviedb.full) | ShowCase Plus (Full version)                     |
+| **Google Play**      | [<img src="https://img.shields.io/badge/Play%20Store-Download-black?style=for-the-badge&logo=googleplay" alt="Play Store"/>](https://play.google.com/store/apps/details?id=com.wirelessalien.android.moviedb.full) | ShowCase + (Full version)                     |
 
 
 > [!IMPORTANT]
-> The **ShowCase Plus** version includes a feature for backing up your local database to Google Drive. This version is available from the [GitHub Releases](https://github.com/WirelessAlien/MovieDB/releases/latest), [Google Play](https://play.google.com/store/apps/details?id=com.wirelessalien.android.moviedb.full) and is not available on F-Droid due to its inclusion of proprietary Google services.  
+> The **ShowCase +** version includes a feature for backing up your local database to Google Drive. This version is available from the [GitHub Releases](https://github.com/WirelessAlien/MovieDB/releases/latest), [Google Play](https://play.google.com/store/apps/details?id=com.wirelessalien.android.moviedb.full) and is not available on F-Droid due to its inclusion of proprietary Google services.  
 >
-> The **Google Play** version is the same "ShowCase Plus", which is available on GitHub Release — purchasing it on Play Store is simply an additional way to **support the developer**.  
+> The **Google Play** version is the same "ShowCase +", which is available on GitHub Release — purchasing it on Play Store is simply an additional way to **support the developer**.  
 >
 > Learn more about the different app versions on the [project wiki](https://github.com/WirelessAlien/MovieDB/wiki/App-Version).
 
