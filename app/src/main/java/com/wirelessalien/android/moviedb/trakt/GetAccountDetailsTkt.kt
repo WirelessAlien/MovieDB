@@ -76,13 +76,13 @@ class GetAccountDetailsTkt(private val context: Context?, private val clientId: 
                             val jsonResponse = JSONObject(responseBody)
                             val user = jsonResponse.optJSONObject("user")
                             if (user != null) {
-                                val username = user.optString("username", null)
-                                val name = user.optString("name", null)
+                                val username = if (user.isNull("username")) null else user.optString("username").takeIf { it.isNotEmpty() }
+                                val name = if (user.isNull("name")) null else user.optString("name").takeIf { it.isNotEmpty() }
                                 val images = user.optJSONObject("images")
                                 val avatar = images?.optJSONObject("avatar")
-                                val avatarUrl = avatar?.optString("full", null)
-                                val location = user.optString("location", null)
-                                val joinedAt = user.optString("joined_at", null)
+                                val avatarUrl = if (avatar == null || avatar.isNull("full")) null else avatar.optString("full").takeIf { it.isNotEmpty() }
+                                val location = if (user.isNull("location")) null else user.optString("location").takeIf { it.isNotEmpty() }
+                                val joinedAt = if (user.isNull("joined_at")) null else user.optString("joined_at").takeIf { it.isNotEmpty() }
 
                                 withContext(Dispatchers.Main) {
                                     callback?.onAccountDataReceived(username, name, avatarUrl, location, joinedAt)

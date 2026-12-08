@@ -79,7 +79,6 @@ class TmdbDetailsDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DA
             put(COL_TYPE, type)
         }
         db.insert(TABLE_TMDB_DETAILS, null, values)
-        db.close()
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

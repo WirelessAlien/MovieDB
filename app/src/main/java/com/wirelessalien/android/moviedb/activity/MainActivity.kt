@@ -473,6 +473,29 @@ class MainActivity : BaseActivity() {
 
         mShowGenreList = HashMap()
         mHomeSearchShowAdapter = ShowPagingAdapter(mShowGenreList, gridView = true, showDeleteButton = false)
+        mHomeSearchShowAdapter.addLoadStateListener { loadState ->
+            when (loadState.source.refresh) {
+                is LoadState.Loading -> {
+                    binding.searchResultsRecyclerView.visibility = View.GONE
+                    binding.shimmerFrameLayout.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.startShimmer()
+                }
+
+                is LoadState.NotLoading -> {
+                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.visibility = View.GONE
+                    binding.shimmerFrameLayout.stopShimmer()
+                }
+
+                is LoadState.Error -> {
+                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.visibility = View.GONE
+                    binding.shimmerFrameLayout.stopShimmer()
+                    val errorMessage = (loadState.source.refresh as LoadState.Error).error.message
+                    Toast.makeText(this, getString(R.string.error_loading_data) + ": " + errorMessage, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         keywordAdapter = com.wirelessalien.android.moviedb.adapter.KeywordAdapter { keyword ->
             val intent = Intent(this, KeywordSearchActivity::class.java)
             intent.putExtra("keywordId", keyword.optInt("id"))
@@ -930,39 +953,19 @@ class MainActivity : BaseActivity() {
         binding.searchResultsRecyclerView.layoutManager = mShowGridView
         binding.searchResultsRecyclerView.adapter =  mHomeSearchShowAdapter
 
-        lifecycleScope.launch {
+        multiSearchJob?.cancel()
+        showSearchJob?.cancel()
+        multiSearchJob = lifecycleScope.launch {
             Pager(PagingConfig(pageSize = 20)) {
                 MultiSearchPagingSource(apiReadAccessToken, query, context)
             }.flow.collectLatest { pagingData ->
                 mHomeSearchShowAdapter.submitData(pagingData)
             }
         }
-
-        mHomeSearchShowAdapter.addLoadStateListener { loadState ->
-            when (loadState.source.refresh) {
-                is LoadState.Loading -> {
-                    binding.searchResultsRecyclerView.visibility = View.GONE
-                    binding.shimmerFrameLayout.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.startShimmer()
-                }
-
-                is LoadState.NotLoading -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                }
-
-                is LoadState.Error -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    val errorMessage = (loadState.source.refresh as LoadState.Error).error.message
-                    Toast.makeText(this, getString(R.string.error_loading_data) + ": " + errorMessage, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
     }
+
+    private var multiSearchJob: Job? = null
+    private var showSearchJob: Job? = null
 
     private fun showSyncProviderDialog() {
         val bottomSheet = SyncProviderBottomSheet()
@@ -978,36 +981,13 @@ class MainActivity : BaseActivity() {
         binding.searchResultsRecyclerView.layoutManager = mShowGridView
         binding.searchResultsRecyclerView.adapter =  mHomeSearchShowAdapter
 
-        lifecycleScope.launch {
+        multiSearchJob?.cancel()
+        showSearchJob?.cancel()
+        showSearchJob = lifecycleScope.launch {
             Pager(PagingConfig(pageSize = 20)) {
                 SearchPagingSource(listType, query, apiReadAccessToken, context)
             }.flow.collectLatest { pagingData ->
                 mHomeSearchShowAdapter.submitData(pagingData)
-            }
-        }
-
-        mHomeSearchShowAdapter.addLoadStateListener { loadState ->
-            when (loadState.source.refresh) {
-                is LoadState.Loading -> {
-                    binding.searchResultsRecyclerView.visibility = View.GONE
-                    binding.shimmerFrameLayout.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.startShimmer()
-                }
-
-                is LoadState.NotLoading -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                }
-
-                is LoadState.Error -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    val errorMessage = (loadState.source.refresh as LoadState.Error).error.message
-                    Toast.makeText(this, getString(R.string.error_loading_data) + ": " + errorMessage, Toast.LENGTH_SHORT).show()
-                }
             }
         }
     }
@@ -1017,6 +997,7 @@ class MainActivity : BaseActivity() {
             val currentFragment = getCurrentFragment()
             if (currentFragment is ListFragment) {
                 val showsFromDatabase = currentFragment.getShowsFromDatabase(query, MovieDatabaseHelper.COLUMN_ID + " DESC", null)
+                binding.searchResultsRecyclerView.layoutManager = GridLayoutManager(this, preferences.getInt(BaseFragment.GRID_SIZE_PREFERENCE, 3).coerceAtLeast(1))
                 mDatabaseSearchAdapter = ShowBaseAdapter(context, showsFromDatabase, mShowGenreList, true)
                 binding.searchResultsRecyclerView.adapter = mDatabaseSearchAdapter
             }
@@ -1666,7 +1647,7 @@ class MainActivity : BaseActivity() {
     ) {
         when (requestCode) {
             REQUEST_CODE_ASK_PERMISSIONS_EXPORT -> {
-                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     // Permission Granted
                     val intent = Intent(applicationContext, ExportActivity::class.java)
                     startActivity(intent)
@@ -1674,7 +1655,7 @@ class MainActivity : BaseActivity() {
             }
 
             REQUEST_CODE_ASK_PERMISSIONS_IMPORT -> {
-                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     // Permission Granted
                     val intent = Intent(applicationContext, ImportActivity::class.java)
                     startActivity(intent)

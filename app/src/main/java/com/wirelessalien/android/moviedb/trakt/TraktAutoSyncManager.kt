@@ -44,26 +44,31 @@ class TraktAutoSyncManager(val context: Context) {
             return@withContext
         }
 
-        val mediaObjects = getAllMediaObjects()
+        try {
+            val mediaObjects = getAllMediaObjects()
 
-        // Filter only unsynchronized items
-        val unSyncedMedia = mediaObjects.filter { mediaObject ->
-            !traktSyncDbHelper.isItemSynced(mediaObject.id, mediaObject.isMovie, "history")
-        }
-
-        if (unSyncedMedia.isNotEmpty()) {
-            val traktObject = createTraktObject(unSyncedMedia)
-            val syncSuccess = sendToTrakt(traktObject)
-
-            if (syncSuccess) {
-                // Mark all items as synced only if request was successful
-                unSyncedMedia.forEach { mediaObject ->
-                    traktSyncDbHelper.addSyncedItem(mediaObject.id, mediaObject.isMovie, "history")
-                }
-                Log.d("TraktAutoSyncManager", "Successfully synced ${unSyncedMedia.size} items to Trakt")
-            } else {
-                Log.w("TraktAutoSyncManager", "Failed to sync items to Trakt")
+            // Filter only unsynchronized items
+            val unSyncedMedia = mediaObjects.filter { mediaObject ->
+                !traktSyncDbHelper.isItemSynced(mediaObject.id, mediaObject.isMovie, "history")
             }
+
+            if (unSyncedMedia.isNotEmpty()) {
+                val traktObject = createTraktObject(unSyncedMedia)
+                val syncSuccess = sendToTrakt(traktObject)
+
+                if (syncSuccess) {
+                    // Mark all items as synced only if request was successful
+                    unSyncedMedia.forEach { mediaObject ->
+                        traktSyncDbHelper.addSyncedItem(mediaObject.id, mediaObject.isMovie, "history")
+                    }
+                    Log.d("TraktAutoSyncManager", "Successfully synced ${unSyncedMedia.size} items to Trakt")
+                } else {
+                    Log.w("TraktAutoSyncManager", "Failed to sync items to Trakt")
+                }
+            }
+        } finally {
+            movieDbHelper.close()
+            traktSyncDbHelper.close()
         }
     }
 
@@ -108,9 +113,9 @@ class TraktAutoSyncManager(val context: Context) {
 
                         // Use current date if watchedDate is null, otherwise process watchedDate
                         val date = when {
-                            watchedDate == null -> currentDate
-                            watchedDate.endsWith("-00-00") -> "${watchedDate.take(4)}-$defaultDate"
-                            watchedDate.endsWith("-00") -> "${watchedDate.substring(0, 7)}-01"
+                            watchedDate.isNullOrEmpty() -> currentDate
+                            watchedDate.endsWith("-00-00") && watchedDate.length >= 4 -> "${watchedDate.take(4)}-$defaultDate"
+                            watchedDate.endsWith("-00") && watchedDate.length >= 7 -> "${watchedDate.substring(0, 7)}-01"
                             else -> watchedDate
                         }
 

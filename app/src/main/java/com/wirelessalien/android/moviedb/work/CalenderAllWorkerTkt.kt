@@ -55,8 +55,13 @@ class CalenderAllWorkerTkt(
             fetchCalendarData()
             fetchMyCalendarData()
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure()
+        } finally {
+            epDbHelper.close()
+            dbHelper.close()
         }
     }
 
@@ -64,12 +69,14 @@ class CalenderAllWorkerTkt(
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val today = sdf.format(Date())
 
-        epDbHelper.writableDatabase.delete(EpisodeReminderDatabaseHelper.TABLE_EPISODE_REMINDERS, null, null)
+        var clearedReminders = false
 
         // Fetch shows calendar
         val showsUrl = "https://api.trakt.tv/calendars/all/shows/$today/7"
         val showsRequest = createRequestA(showsUrl)
         executeRequest(showsRequest) { showResponse ->
+            epDbHelper.writableDatabase.delete(EpisodeReminderDatabaseHelper.TABLE_EPISODE_REMINDERS, null, null)
+            clearedReminders = true
             val showsArray = JSONArray(showResponse)
             for (i in 0 until showsArray.length()) {
                 val item = showsArray.getJSONObject(i)
@@ -122,6 +129,9 @@ class CalenderAllWorkerTkt(
         val moviesUrl = "https://api.trakt.tv/calendars/all/movies/$today/7"
         val moviesRequest = createRequestA(moviesUrl)
         executeRequest(moviesRequest) { movieResponse ->
+            if (!clearedReminders) {
+                epDbHelper.writableDatabase.delete(EpisodeReminderDatabaseHelper.TABLE_EPISODE_REMINDERS, null, null)
+            }
             val moviesArray = JSONArray(movieResponse)
             for (i in 0 until moviesArray.length()) {
                 val item = moviesArray.getJSONObject(i)
@@ -165,29 +175,31 @@ class CalenderAllWorkerTkt(
             val showsArray = JSONArray(showResponse)
             for (i in 0 until showsArray.length()) {
                 val item = showsArray.getJSONObject(i)
-                val firstAired = item.getString("first_aired")
-                val episode = item.getJSONObject("episode")
-                val show = item.getJSONObject("show")
+                val firstAired = item.optString("first_aired", "")
+                val episode = item.optJSONObject("episode") ?: continue
+                val show = item.optJSONObject("show") ?: continue
+                val epIds = episode.optJSONObject("ids")
+                val showIds = show.optJSONObject("ids")
 
                 val values = ContentValues().apply {
                     put(TraktDatabaseHelper.COL_TYPE, "episode")
                     put(TraktDatabaseHelper.COL_AIR_DATE, firstAired)
                     // Episode details
-                    put(TraktDatabaseHelper.COL_SEASON, episode.getInt("season"))
-                    put(TraktDatabaseHelper.COL_NUMBER, episode.getInt("number"))
-                    put(TraktDatabaseHelper.COL_EPISODE_TITLE, episode.getString("title"))
-                    put(TraktDatabaseHelper.COL_EPISODE_TRAKT_ID, episode.getJSONObject("ids").getInt("trakt"))
-                    put(TraktDatabaseHelper.COL_EPISODE_TVDB, episode.getJSONObject("ids").optInt("tvdb"))
-                    put(TraktDatabaseHelper.COL_EPISODE_IMDB, episode.getJSONObject("ids").optString("imdb"))
-                    put(TraktDatabaseHelper.COL_EPISODE_TMDB, episode.getJSONObject("ids").optInt("tmdb"))
+                    put(TraktDatabaseHelper.COL_SEASON, episode.optInt("season", 0))
+                    put(TraktDatabaseHelper.COL_NUMBER, episode.optInt("number", 0))
+                    put(TraktDatabaseHelper.COL_EPISODE_TITLE, episode.optString("title", ""))
+                    put(TraktDatabaseHelper.COL_EPISODE_TRAKT_ID, epIds?.optInt("trakt", 0) ?: 0)
+                    put(TraktDatabaseHelper.COL_EPISODE_TVDB, epIds?.optInt("tvdb", 0) ?: 0)
+                    put(TraktDatabaseHelper.COL_EPISODE_IMDB, epIds?.optString("imdb", "") ?: "")
+                    put(TraktDatabaseHelper.COL_EPISODE_TMDB, epIds?.optInt("tmdb", 0) ?: 0)
                     // Show details
-                    put(TraktDatabaseHelper.COL_SHOW_TITLE, show.getString("title"))
-                    put(TraktDatabaseHelper.COL_SHOW_YEAR, show.getInt("year"))
-                    put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, show.getJSONObject("ids").getInt("trakt"))
-                    put(TraktDatabaseHelper.COL_SHOW_SLUG, show.getJSONObject("ids").getString("slug"))
-                    put(TraktDatabaseHelper.COL_SHOW_TVDB, show.getJSONObject("ids").optInt("tvdb"))
-                    put(TraktDatabaseHelper.COL_SHOW_IMDB, show.getJSONObject("ids").optString("imdb"))
-                    put(TraktDatabaseHelper.COL_SHOW_TMDB, show.getJSONObject("ids").optInt("tmdb"))
+                    put(TraktDatabaseHelper.COL_SHOW_TITLE, show.optString("title", ""))
+                    put(TraktDatabaseHelper.COL_SHOW_YEAR, show.optInt("year", 0))
+                    put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, showIds?.optInt("trakt", 0) ?: 0)
+                    put(TraktDatabaseHelper.COL_SHOW_SLUG, showIds?.optString("slug", "") ?: "")
+                    put(TraktDatabaseHelper.COL_SHOW_TVDB, showIds?.optInt("tvdb", 0) ?: 0)
+                    put(TraktDatabaseHelper.COL_SHOW_IMDB, showIds?.optString("imdb", "") ?: "")
+                    put(TraktDatabaseHelper.COL_SHOW_TMDB, showIds?.optInt("tmdb", 0) ?: 0)
                 }
                 dbHelper.insertCalendarData(values)
             }
@@ -203,18 +215,19 @@ class CalenderAllWorkerTkt(
             val moviesArray = JSONArray(movieResponse)
             for (i in 0 until moviesArray.length()) {
                 val item = moviesArray.getJSONObject(i)
-                val releaseDate = item.getString("released")
-                val movie = item.getJSONObject("movie")
+                val releaseDate = item.optString("released", "")
+                val movie = item.optJSONObject("movie") ?: continue
+                val movieIds = movie.optJSONObject("ids")
 
                 val values = ContentValues().apply {
                     put(TraktDatabaseHelper.COL_TYPE, "movie")
                     put(TraktDatabaseHelper.COL_AIR_DATE, releaseDate)
-                    put(TraktDatabaseHelper.COL_TITLE, movie.getString("title"))
-                    put(TraktDatabaseHelper.COL_YEAR, movie.getInt("year"))
-                    put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, movie.getJSONObject("ids").getInt("trakt"))
-                    put(TraktDatabaseHelper.COL_SLUG, movie.getJSONObject("ids").getString("slug"))
-                    put(TraktDatabaseHelper.COL_IMDB, movie.getJSONObject("ids").optString("imdb"))
-                    put(TraktDatabaseHelper.COL_SHOW_TMDB, movie.getJSONObject("ids").optInt("tmdb"))
+                    put(TraktDatabaseHelper.COL_TITLE, movie.optString("title", ""))
+                    put(TraktDatabaseHelper.COL_YEAR, movie.optInt("year", 0))
+                    put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, movieIds?.optInt("trakt", 0) ?: 0)
+                    put(TraktDatabaseHelper.COL_SLUG, movieIds?.optString("slug", "") ?: "")
+                    put(TraktDatabaseHelper.COL_IMDB, movieIds?.optString("imdb", "") ?: "")
+                    put(TraktDatabaseHelper.COL_SHOW_TMDB, movieIds?.optInt("tmdb", 0) ?: 0)
                 }
                 dbHelper.insertCalendarData(values)
             }
@@ -244,9 +257,10 @@ class CalenderAllWorkerTkt(
 
     private fun executeRequest(request: Request, onResponse: (String) -> Unit) {
         try {
-            val response = client.newCall(request).execute()
-            if (response.isSuccessful) {
-                response.body?.string()?.let { onResponse(it) }
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    response.body?.string()?.let { onResponse(it) }
+                }
             }
         } catch (e: IOException) {
             e.printStackTrace()

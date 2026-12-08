@@ -134,7 +134,10 @@ class GoogleDriveBackupWorker(appContext: Context, workerParams: WorkerParameter
 
     private suspend fun requestDriveAccessToken(): String? {
         return try {
-            val requestedScopes = listOf(Scope(DriveScopes.DRIVE_FILE))
+            val requestedScopes = listOf(
+                Scope(DriveScopes.DRIVE_APPDATA),
+                Scope(DriveScopes.DRIVE_FILE)
+            )
             val authorizationRequest = AuthorizationRequest.Builder()
                 .setRequestedScopes(requestedScopes)
                 .build()
@@ -143,7 +146,11 @@ class GoogleDriveBackupWorker(appContext: Context, workerParams: WorkerParameter
                 .authorize(authorizationRequest)
                 .await()
 
-            authorizationResult.accessToken
+            val accessToken = if (authorizationResult.hasResolution()) null else authorizationResult.accessToken
+            if (accessToken == null) {
+                showNotification(applicationContext.getString(R.string.database_backup), applicationContext.getString(R.string.drive_access_failed))
+            }
+            accessToken
         } catch (e: Exception) {
             Log.e("GoogleDriveBackupWorker", "Failed to authorize", e)
             showNotification(applicationContext.getString(R.string.database_backup), applicationContext.getString(R.string.drive_access_failed))

@@ -285,6 +285,12 @@ class SimklListFragment : BaseFragment() {
         fab?.visibility = View.GONE
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::dbHelper.isInitialized) dbHelper.close()
+        if (::tmdbHelper.isInitialized) tmdbHelper.close()
+    }
+
     companion object {
         private const val ARG_CATEGORY = "arg_category"
 

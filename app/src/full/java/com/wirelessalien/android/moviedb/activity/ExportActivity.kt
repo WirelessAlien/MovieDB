@@ -213,7 +213,8 @@ class ExportActivity : AppCompatActivity() {
             binding.backupBtn.isEnabled = isChecked
 
             if (isChecked) {
-                if (backupDirectoryUri != null) {
+                val currentBackupUri = preferences.getString("db_backup_directory", null)
+                if (currentBackupUri != null) {
                     binding.backupBtn.icon = AppCompatResources.getDrawable(this, R.drawable.ic_check)
                 }
                 scheduleDatabaseExport()

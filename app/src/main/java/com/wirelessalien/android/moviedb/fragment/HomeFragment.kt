@@ -99,8 +99,8 @@ class HomeFragment : BaseFragment() {
     }
 
     override fun doNetworkWork() {
-        if (!mShowListLoaded) {
-            lifecycleScope.launch {
+        if (!mShowListLoaded && view != null) {
+            viewLifecycleOwner.lifecycleScope.launch {
                 fetchNowPlayingMovies()
                 fetchNowPlayingTVShows()
                 fetchTrendingList()
@@ -268,7 +268,10 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchUpcomingTVShows() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
+            if (!isAdded) return@withContext
             binding.shimmerFrameLayout5.visibility = View.VISIBLE
             binding.shimmerFrameLayout5.startShimmer()
         }
@@ -276,10 +279,11 @@ class HomeFragment : BaseFragment() {
         calendar.time = date
         calendar.add(Calendar.DAY_OF_YEAR, 7)
         val dateAfterWeek = calendar.time
-        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(requireContext())  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(dateAfterWeek) + "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(ctx) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(ctx)  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(dateAfterWeek) + "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleUpcomingTVResponse(response)
             } else {
                 binding.shimmerFrameLayout5.visibility = View.GONE
@@ -289,14 +293,18 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchNowPlayingTVShows() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
+            if (!isAdded) return@withContext
             binding.shimmerFrameLayout3.visibility = View.VISIBLE
             binding.shimmerFrameLayout3.startShimmer()
         }
-        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(requireContext())  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(date)+ "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(ctx) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(ctx)  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(date)+ "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleTVResponse(response)
             } else {
                 binding.shimmerFrameLayout3.visibility = View.GONE
@@ -306,14 +314,18 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchUpcomingMovies() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
+            if (!isAdded) return@withContext
             binding.shimmerFrameLayout4.visibility = View.VISIBLE
             binding.shimmerFrameLayout4.startShimmer()
         }
-        val url = URL("https://api.themoviedb.org/3/movie/upcoming" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1" + "&" + BaseActivity.getRegionParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/movie/upcoming" + BaseActivity.getLanguageParameter2(ctx) + "&page=1" + "&" + BaseActivity.getRegionParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleUpcomingMovieResponse(response)
             } else {
                 binding.shimmerFrameLayout4.visibility = View.GONE
@@ -323,14 +335,18 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchNowPlayingMovies() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
+            if (!isAdded) return@withContext
             binding.shimmerFrameLayout2.visibility = View.VISIBLE
             binding.shimmerFrameLayout2.startShimmer()
         }
-        val url = URL("https://api.themoviedb.org/3/movie/now_playing" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1" + "&" + BaseActivity.getRegionParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/movie/now_playing" + BaseActivity.getLanguageParameter2(ctx) + "&page=1" + "&" + BaseActivity.getRegionParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleMovieResponse(response)
             } else {
                 binding.shimmerFrameLayout2.visibility = View.GONE
@@ -340,14 +356,18 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchTrendingList() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
+            if (!isAdded) return@withContext
             binding.shimmerFrameLayout1.visibility = View.VISIBLE
             binding.shimmerFrameLayout1.startShimmer()
         }
-        val url = URL("https://api.themoviedb.org/3/trending/all/day" + BaseActivity.getLanguageParameter2(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/trending/all/day" + BaseActivity.getLanguageParameter2(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleTrendingResponse(response)
             } else {
                 binding.shimmerFrameLayout1.visibility = View.GONE

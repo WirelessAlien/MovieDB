@@ -44,96 +44,111 @@ class TktTokenRefreshWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(context, workerParams) {
 
+    companion object {
+        private val refreshLock = Any()
+    }
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val preferences = PreferenceManager.getDefaultSharedPreferences(applicationContext)
-        val refreshToken = preferences.getString("trakt_refresh_token", null)
-        val clientId = ConfigHelper.getConfigValue(applicationContext, "client_id")
-        val redirectUri = "trakt.wirelessalien.showcase://callback"
+        synchronized(refreshLock) {
+            val preferences = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+            val refreshToken = preferences.getString("trakt_refresh_token", null)
+            val clientId = ConfigHelper.getConfigValue(applicationContext, "client_id")
+            val redirectUri = "trakt.wirelessalien.showcase://callback"
 
-        if (!refreshToken.isNullOrEmpty() && !clientId.isNullOrEmpty()) {
-            val requestBody = FormBody.Builder()
-                .add("refresh_token", refreshToken)
-                .add("client_id", clientId)
-                .add("redirect_uri", redirectUri)
-                .add("grant_type", "refresh_token")
-                .build()
+            if (!refreshToken.isNullOrEmpty() && !clientId.isNullOrEmpty()) {
+                val requestBody = FormBody.Builder()
+                    .add("refresh_token", refreshToken)
+                    .add("client_id", clientId)
+                    .add("redirect_uri", redirectUri)
+                    .add("grant_type", "refresh_token")
+                    .build()
 
-            val request = Request.Builder()
-                .url("https://api.trakt.tv/oauth/token")
-                .post(requestBody)
-                .build()
+                val request = Request.Builder()
+                    .url("https://api.trakt.tv/oauth/token")
+                    .post(requestBody)
+                    .build()
 
-            val client = com.wirelessalien.android.moviedb.NetworkClient.client
-            try {
-                client.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val responseBody = response.body?.string()
-                        if (responseBody.isNullOrEmpty()) {
+                val client = com.wirelessalien.android.moviedb.NetworkClient.client
+                try {
+                    client.newCall(request).execute().use { response ->
+                        if (response.isSuccessful) {
+                            val responseBody = response.body?.string()
+                            if (responseBody.isNullOrEmpty()) {
+                                return@withContext Result.retry()
+                            }
+                            val jsonObject = JSONObject(responseBody)
+                            val accessToken = jsonObject.optString("access_token", "")
+                            val newRefreshToken = jsonObject.optString("refresh_token", "")
+                            if (accessToken.isEmpty() || newRefreshToken.isEmpty()) {
+                                return@withContext Result.failure()
+                            }
+
+                            val expiresIn = jsonObject.optLong("expires_in", 0L)
+                            val createdAt = if (jsonObject.has("created_at")) {
+                                jsonObject.optLong("created_at")
+                            } else {
+                                System.currentTimeMillis() / 1000
+                            }
+
+                            val tokenResponse = TktTokenResponse(
+                                accessToken = accessToken,
+                                refreshToken = newRefreshToken,
+                                expiresIn = expiresIn,
+                                createdAt = createdAt
+                            )
+
+                            // Save new token data
+                            preferences.edit().apply {
+                                putString("trakt_access_token", tokenResponse.accessToken)
+                                putString("trakt_refresh_token", tokenResponse.refreshToken)
+                                putLong("token_expires_in", tokenResponse.expiresIn)
+                                putLong("token_created_at", tokenResponse.createdAt)
+                                apply()
+                            }
+
+                            // Schedule next refresh
+                            val constraints = Constraints.Builder()
+                                .setRequiredNetworkType(NetworkType.CONNECTED)
+                                .build()
+
+                            val refreshDelay = (tokenResponse.expiresIn - 3600).coerceAtLeast(60) // Refresh 1 hour before expiration
+
+                            val nextRefreshWork = OneTimeWorkRequestBuilder<TktTokenRefreshWorker>()
+                                .setInitialDelay(refreshDelay, TimeUnit.SECONDS)
+                                .setConstraints(constraints)
+                                .addTag("token_refresh")
+                                .build()
+
+                            WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                                "token_refresh",
+                                ExistingWorkPolicy.REPLACE,
+                                nextRefreshWork
+                            )
+
+                            return@withContext Result.success()
+                        } else if (response.code == 429 || response.code >= 500) {
                             return@withContext Result.retry()
-                        }
-                        val jsonObject = JSONObject(responseBody)
-                        val accessToken = jsonObject.optString("access_token", "")
-                        val newRefreshToken = jsonObject.optString("refresh_token", "")
-                        if (accessToken.isEmpty() || newRefreshToken.isEmpty()) {
+                        } else {
+                            if (response.code == 400 || response.code == 401) {
+                                preferences.edit().apply {
+                                    remove("trakt_access_token")
+                                    remove("trakt_refresh_token")
+                                    remove("token_expires_in")
+                                    remove("token_created_at")
+                                    apply()
+                                }
+                            }
                             return@withContext Result.failure()
                         }
-
-                        val expiresIn = jsonObject.optLong("expires_in", 0L)
-                        val createdAt = if (jsonObject.has("created_at")) {
-                            jsonObject.optLong("created_at")
-                        } else {
-                            System.currentTimeMillis() / 1000
-                        }
-
-                        val tokenResponse = TktTokenResponse(
-                            accessToken = accessToken,
-                            refreshToken = newRefreshToken,
-                            expiresIn = expiresIn,
-                            createdAt = createdAt
-                        )
-
-                        // Save new token data
-                        preferences.edit().apply {
-                            putString("trakt_access_token", tokenResponse.accessToken)
-                            putString("trakt_refresh_token", tokenResponse.refreshToken)
-                            putLong("token_expires_in", tokenResponse.expiresIn)
-                            putLong("token_created_at", tokenResponse.createdAt)
-                            apply()
-                        }
-
-                        // Schedule next refresh
-                        val constraints = Constraints.Builder()
-                            .setRequiredNetworkType(NetworkType.CONNECTED)
-                            .build()
-
-                        val refreshDelay = (tokenResponse.expiresIn - 3600).coerceAtLeast(60) // Refresh 1 hour before expiration
-
-                        val nextRefreshWork = OneTimeWorkRequestBuilder<TktTokenRefreshWorker>()
-                            .setInitialDelay(refreshDelay, TimeUnit.SECONDS)
-                            .setConstraints(constraints)
-                            .addTag("token_refresh")
-                            .build()
-
-                        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                            "token_refresh",
-                            ExistingWorkPolicy.REPLACE,
-                            nextRefreshWork
-                        )
-
-                        return@withContext Result.success()
-                    } else if (response.code == 429 || response.code >= 500) {
-                        return@withContext Result.retry()
-                    } else {
-                        return@withContext Result.failure()
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext Result.retry()
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return@withContext Result.retry()
+            } else {
+                return@withContext Result.failure()
             }
-        } else {
-            return@withContext Result.failure()
         }
     }
 }

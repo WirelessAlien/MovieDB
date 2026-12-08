@@ -454,6 +454,7 @@ class ShowProgressTraktAdapter(
                            )
                            CoroutineScope(Dispatchers.Main).launch {
                                val episodeObject = createTraktEpisodeObject(
+                                   showTraktId = traktId,
                                    episodeSeason = seasonNumberN,
                                    episodeNumber = episodeNumberN,
                                    episodeTraktId = showData.optInt("episode_trakt_id"),
@@ -518,11 +519,11 @@ class ShowProgressTraktAdapter(
             )
             CoroutineScope(Dispatchers.Main).launch {
                 val episodeObject = createTraktEpisodeObject(
+                    showTraktId = traktId,
                     episodeSeason = seasonNumber,
                     episodeNumber = episodeNumber,
-                    episodeTraktId = episodeTraktId,
-
-                    )
+                    episodeTraktId = episodeTraktId
+                )
 
                 val endpoint = if (isCurrentlyWatched) "sync/history/remove" else "sync/history"
                 traktSync(episodeObject, endpoint, bottomSheetBinding!!, tvShowId, traktId, title, seasonNumber, episodeNumber, currentDateTime)
@@ -566,39 +567,37 @@ class ShowProgressTraktAdapter(
     }
 
     private fun isEpisodeWatched(showTraktId: Int, seasonNumber: Int, episodeNumber: Int): Boolean {
-        val dbHelper = TraktDatabaseHelper(context)
-        val db = dbHelper.readableDatabase
-        val cursor = db.query(
-            TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
-            arrayOf(TraktDatabaseHelper.COL_EPISODE_NUMBER),
-            "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ? AND ${TraktDatabaseHelper.COL_SEASON_NUMBER} = ? AND ${TraktDatabaseHelper.COL_EPISODE_NUMBER} = ?",
-            arrayOf(showTraktId.toString(), seasonNumber.toString(), episodeNumber.toString()),
-            null, null, null
-        )
-        val isWatched = cursor.count > 0
-        cursor.close()
-        db.close()
-        return isWatched
+        return TraktDatabaseHelper(context).use { dbHelper ->
+            dbHelper.readableDatabase.query(
+                TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
+                arrayOf(TraktDatabaseHelper.COL_EPISODE_NUMBER),
+                "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ? AND ${TraktDatabaseHelper.COL_SEASON_NUMBER} = ? AND ${TraktDatabaseHelper.COL_EPISODE_NUMBER} = ?",
+                arrayOf(showTraktId.toString(), seasonNumber.toString(), episodeNumber.toString()),
+                null, null, null
+            ).use { cursor ->
+                cursor.count > 0
+            }
+        }
     }
 
     private fun getWatchedEpisodesFromDb(showTraktId: Int, seasonNumber: Int): MutableList<Int> {
-        val dbHelper = TraktDatabaseHelper(context)
-        val db = dbHelper.readableDatabase
-        val cursor = db.query(
-            TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
-            arrayOf(TraktDatabaseHelper.COL_EPISODE_NUMBER),
-            "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ? AND ${TraktDatabaseHelper.COL_SEASON_NUMBER} = ?",
-            arrayOf(showTraktId.toString(), seasonNumber.toString()),
-            null, null, null
-        )
         val watchedEpisodes = mutableListOf<Int>()
-        if (cursor.moveToFirst()) {
-            do {
-                val episodeNumber = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_EPISODE_NUMBER))
-                watchedEpisodes.add(episodeNumber)
-            } while (cursor.moveToNext())
+        TraktDatabaseHelper(context).use { dbHelper ->
+            dbHelper.readableDatabase.query(
+                TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
+                arrayOf(TraktDatabaseHelper.COL_EPISODE_NUMBER),
+                "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ? AND ${TraktDatabaseHelper.COL_SEASON_NUMBER} = ?",
+                arrayOf(showTraktId.toString(), seasonNumber.toString()),
+                null, null, null
+            ).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    do {
+                        val episodeNumber = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_EPISODE_NUMBER))
+                        watchedEpisodes.add(episodeNumber)
+                    } while (cursor.moveToNext())
+                }
+            }
         }
-        cursor.close()
         return watchedEpisodes
     }
 
@@ -608,7 +607,7 @@ class ShowProgressTraktAdapter(
     }
 
     private fun parseEpisodesForSeasonTmdb(seasonsString: String, seasonNumber: Int): List<Int> {
-        val regex = Regex("""$seasonNumber\{(\d+(,\d+)*)\}""")
+        val regex = Regex("""(?<!\d)$seasonNumber\{(\d+(,\d+)*)\}""")
         val matchResult = regex.find(seasonsString) ?: return emptyList()
         return matchResult.groupValues[1].split(",").map { it.toInt() }
     }
@@ -621,27 +620,27 @@ class ShowProgressTraktAdapter(
     }
 
     private fun getWatchedEpisodesShow(showTraktId: Int): List<Pair<Int, Int>> {
-        val dbHelper = TraktDatabaseHelper(context)
-        val db = dbHelper.readableDatabase
-        val cursor = db.query(
-            TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
-            arrayOf(
-                TraktDatabaseHelper.COL_SEASON_NUMBER,
-                TraktDatabaseHelper.COL_EPISODE_NUMBER
-            ),
-            "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ?",
-            arrayOf(showTraktId.toString()),
-            null, null, null
-        )
         val watchedEpisodes = mutableListOf<Pair<Int, Int>>()
-        if (cursor.moveToFirst()) {
-            do {
-                val seasonNumber = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_SEASON_NUMBER))
-                val episodeNumber = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_EPISODE_NUMBER))
-                watchedEpisodes.add(Pair(seasonNumber, episodeNumber))
-            } while (cursor.moveToNext())
+        TraktDatabaseHelper(context).use { dbHelper ->
+            dbHelper.readableDatabase.query(
+                TraktDatabaseHelper.TABLE_SEASON_EPISODE_WATCHED,
+                arrayOf(
+                    TraktDatabaseHelper.COL_SEASON_NUMBER,
+                    TraktDatabaseHelper.COL_EPISODE_NUMBER
+                ),
+                "${TraktDatabaseHelper.COL_SHOW_TRAKT_ID} = ?",
+                arrayOf(showTraktId.toString()),
+                null, null, null
+            ).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    do {
+                        val seasonNumber = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_SEASON_NUMBER))
+                        val episodeNumber = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_EPISODE_NUMBER))
+                        watchedEpisodes.add(Pair(seasonNumber, episodeNumber))
+                    } while (cursor.moveToNext())
+                }
+            }
         }
-        cursor.close()
         return watchedEpisodes
     }
 
@@ -663,8 +662,9 @@ class ShowProgressTraktAdapter(
                     .url("https://api.themoviedb.org/3/tv/$seriesId/season/$seasonNumber/episode/$episodeNumber?api_key=$apiKey")
                     .build()
 
-                val response = client.newCall(request).execute()
-                val jsonResponse = response.body?.string()?.let { JSONObject(it) }
+                val jsonResponse = client.newCall(request).execute().use { response ->
+                    response.body?.string()?.let { JSONObject(it) }
+                }
 
                 Log.d("efdfdgf", jsonResponse.toString())
                 if (jsonResponse != null) {
@@ -742,22 +742,40 @@ class ShowProgressTraktAdapter(
     }
 
     private fun createTraktEpisodeObject(
+        showTraktId: Int,
         episodeSeason: Int,
         episodeNumber: Int,
         episodeTraktId: Int,
     ): JSONObject {
-        val episodeIds = JSONObject().apply {
-            put("trakt", episodeTraktId)
-        }
+        if (episodeTraktId > 0) {
+            val episodeIds = JSONObject().apply {
+                put("trakt", episodeTraktId)
+            }
 
-        val episodeObject = JSONObject().apply {
-            put("season", episodeSeason)
-            put("number", episodeNumber)
-            put("ids", episodeIds)
-        }
+            val episodeObject = JSONObject().apply {
+                put("season", episodeSeason)
+                put("number", episodeNumber)
+                put("ids", episodeIds)
+            }
 
-        return JSONObject().apply {
-            put("episodes", JSONArray().put(episodeObject))
+            return JSONObject().apply {
+                put("episodes", JSONArray().put(episodeObject))
+            }
+        } else {
+            val episodeObj = JSONObject().apply {
+                put("number", episodeNumber)
+            }
+            val seasonObj = JSONObject().apply {
+                put("number", episodeSeason)
+                put("episodes", JSONArray().put(episodeObj))
+            }
+            val showObj = JSONObject().apply {
+                put("ids", JSONObject().put("trakt", showTraktId))
+                put("seasons", JSONArray().put(seasonObj))
+            }
+            return JSONObject().apply {
+                put("shows", JSONArray().put(showObj))
+            }
         }
     }
 
@@ -809,6 +827,7 @@ class ShowProgressTraktAdapter(
                                             episodeNumber.toString()
                                         )
                                     )
+                                    dbHelper.removeEpisodeFromHistory(tmdbId, seasonNumber, episodeNumber)
                                 }
                             }
 
@@ -849,7 +868,7 @@ class ShowProgressTraktAdapter(
         bottomSheetBinding?.let{
             if(it.chipEpS.text == "S${seasonNumber}:E${episodeNumber}"){
                 it.addToWatched.icon = AppCompatResources.getDrawable(context,
-                    if (isWatched) R.drawable.ic_close else R.drawable.ic_done_2
+                    if (isWatched) R.drawable.ic_done_2 else R.drawable.ic_close
                 )
             }
         }

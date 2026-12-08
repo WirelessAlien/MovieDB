@@ -467,7 +467,7 @@ class GetSimklSyncData(
                 else -> itemObj.optJSONObject("movie") ?: itemObj.optJSONObject("show")
             } ?: continue
 
-            val title = mediaObj.optString("title", "")
+            val title = if (mediaObj.isNull("title")) "" else mediaObj.optString("title", "")
             val year = mediaObj.optInt("year", 0)
             val idsObj = mediaObj.optJSONObject("ids") ?: JSONObject()
 
@@ -475,9 +475,9 @@ class GetSimklSyncData(
             if (simklId > 0) {
                 seenSimklIds.add(simklId)
             }
-            val slug = idsObj.optString("slug", "")
+            val slug = if (idsObj.isNull("slug")) "" else idsObj.optString("slug", "")
             val tmdbId = idsObj.optString("tmdb", "").toIntOrNull() ?: idsObj.optInt("tmdb", 0)
-            val imdbId = idsObj.optString("imdb", "")
+            val imdbId = if (idsObj.isNull("imdb")) "" else idsObj.optString("imdb", "")
             val tvdbId = idsObj.optString("tvdb", "").toIntOrNull() ?: idsObj.optInt("tvdb", 0)
 
             val seasonsArray = itemObj.optJSONArray("seasons")
@@ -595,14 +595,14 @@ class GetSimklSyncData(
                 else -> itemObj.optJSONObject("movie") ?: itemObj.optJSONObject("show")
             } ?: continue
 
-            val title = mediaObj.optString("title", "")
+            val title = if (mediaObj.isNull("title")) "" else mediaObj.optString("title", "")
             val year = mediaObj.optInt("year", 0)
             val idsObj = mediaObj.optJSONObject("ids") ?: JSONObject()
 
             val simklId = idsObj.optInt("simkl", idsObj.optInt("simkl_id", 0))
-            val slug = idsObj.optString("slug", "")
+            val slug = if (idsObj.isNull("slug")) "" else idsObj.optString("slug", "")
             val tmdbId = idsObj.optString("tmdb", "").toIntOrNull() ?: idsObj.optInt("tmdb", 0)
-            val imdbId = idsObj.optString("imdb", "")
+            val imdbId = if (idsObj.isNull("imdb")) "" else idsObj.optString("imdb", "")
             val tvdbId = idsObj.optString("tvdb", "").toIntOrNull() ?: idsObj.optInt("tvdb", 0)
 
             val values = ContentValues().apply {

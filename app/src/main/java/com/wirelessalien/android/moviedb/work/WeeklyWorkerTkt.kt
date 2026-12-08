@@ -45,10 +45,15 @@ class WeeklyWorkerTkt(context: Context, workerParams: WorkerParameters) : Worker
                 putExtra(TraktSyncService.EXTRA_TMDB_API_KEY, tmdbApi)
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                applicationContext.startForegroundService(intent)
-            } else {
-                applicationContext.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    applicationContext.startForegroundService(intent)
+                } else {
+                    applicationContext.startService(intent)
+                }
+            } catch (e: Exception) {
+                // On Android 12+ (API 31+), starting a foreground service from background may throw ForegroundServiceStartNotAllowedException
+                return Result.retry()
             }
         }
 

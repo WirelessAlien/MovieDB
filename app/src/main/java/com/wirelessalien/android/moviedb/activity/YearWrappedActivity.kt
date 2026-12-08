@@ -213,8 +213,10 @@ class YearWrappedActivity : AppCompatActivity() {
                     binding.btnReplay.visibility = if (position == slideCount - 1) View.VISIBLE else View.GONE
                     startProgressAnimation(position)
                     binding.viewPager.post {
-                        getCurrentSlideView()?.let { slideView ->
-                            adapter.playSlideAnimations(slideView, position)
+                        if (currentSlideIndex == position) {
+                            getCurrentSlideView()?.let { slideView ->
+                                adapter.playSlideAnimations(slideView, position)
+                            }
                         }
                     }
                 }

@@ -259,13 +259,15 @@ class SimklEpisodeBottomSheetFragment :
     private fun addItemtoTmdb(appCtx: android.content.Context) {
         TmdbDetailsDatabaseHelper(appCtx).use { dbHelper ->
             val tmdbId = movieDataObject?.optInt("id") ?: showId
-            val name = if (isMovie) movieDataObject?.optString("title") else movieDataObject?.optString("name")
-            val backdropPath = movieDataObject?.optString("backdrop_path")
-            val posterPath = movieDataObject?.optString("poster_path")
-            val summary = movieDataObject?.optString("overview")
-            val voteAverage = movieDataObject?.optDouble("vote_average")
+            val nameKey = if (isMovie) "title" else "name"
+            val name = movieDataObject?.takeIf { !it.isNull(nameKey) }?.optString(nameKey)
+            val backdropPath = movieDataObject?.takeIf { !it.isNull("backdrop_path") }?.optString("backdrop_path")
+            val posterPath = movieDataObject?.takeIf { !it.isNull("poster_path") }?.optString("poster_path")
+            val summary = movieDataObject?.takeIf { !it.isNull("overview") }?.optString("overview")
+            val voteAverage = movieDataObject?.optDouble("vote_average")?.takeIf { !it.isNaN() } ?: 0.0
             val type = if (isMovie) "movie" else "show"
-            val releaseDate = if (isMovie) movieDataObject?.optString("release_date") else movieDataObject?.optString("first_air_date")
+            val releaseKey = if (isMovie) "release_date" else "first_air_date"
+            val releaseDate = movieDataObject?.takeIf { !it.isNull(releaseKey) }?.optString(releaseKey)
             val genreIds = movieDataObject?.optJSONArray("genres")?.let { genresArray ->
                 val ids = (0 until genresArray.length()).mapNotNull { i ->
                     genresArray.optJSONObject(i)?.optInt("id", -1)?.takeIf { it != -1 }?.toString()

@@ -434,47 +434,48 @@ class ShowSimklAdapter(
                         val isSuccess = response.isSuccessful
                         val msg = response.message
                         response.close()
-                        if (isSuccess) {
-                            CoroutineScope(Dispatchers.IO).launch {
-                                val db = SimklDatabaseHelper(context)
-                                if (endpoint == ACTION_MARK_SEASON_WATCHED) {
-                                    episodes.forEach { epNum ->
-                                        db.addEpisodeToWatched(simklId, tmdbId, season, epNum, currentDateTime)
+                        CoroutineScope(Dispatchers.IO).launch {
+                            if (isSuccess) {
+                                SimklDatabaseHelper(context).use { db ->
+                                    if (endpoint == ACTION_MARK_SEASON_WATCHED) {
+                                        episodes.forEach { epNum ->
+                                            db.addEpisodeToWatched(simklId, tmdbId, season, epNum, currentDateTime)
+                                        }
+                                    } else {
+                                        db.removeSeasonFromWatched(tmdbId, season)
                                     }
-                                } else {
-                                    db.removeSeasonFromWatched(tmdbId, season)
                                 }
                             }
-                        }
-                        Handler(Looper.getMainLooper()).post {
-                            if (isSuccess) {
-                                Toast.makeText(
-                                    context,
-                                    if (endpoint == ACTION_MARK_SEASON_WATCHED) R.string.season_marked_watched
-                                    else R.string.season_marked_unwatched,
-                                    Toast.LENGTH_SHORT
-                                ).show()
-
-                                bottomSheetBinding?.seasonActionButton?.let { seasonButton ->
-                                    seasonButton.text = context.getString(
-                                        if (endpoint == ACTION_MARK_SEASON_WATCHED) R.string.mark_season_unwatched
-                                        else R.string.mark_season_watched
-                                    )
-                                    seasonButton.icon = AppCompatResources.getDrawable(
+                            withContext(Dispatchers.Main) {
+                                if (isSuccess) {
+                                    Toast.makeText(
                                         context,
-                                        if (endpoint == ACTION_MARK_SEASON_WATCHED) R.drawable.ic_close
-                                        else R.drawable.ic_done_2
-                                    )
-                                }
+                                        if (endpoint == ACTION_MARK_SEASON_WATCHED) R.string.season_marked_watched
+                                        else R.string.season_marked_unwatched,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
 
-                                currentEpisodeAdapter?.let { adapter ->
-                                    val newWatchedStatus = endpoint == ACTION_MARK_SEASON_WATCHED
-                                    episodes.forEach { epNum ->
-                                        adapter.updateEpisodeWatched(epNum, newWatchedStatus)
+                                    bottomSheetBinding?.seasonActionButton?.let { seasonButton ->
+                                        seasonButton.text = context.getString(
+                                            if (endpoint == ACTION_MARK_SEASON_WATCHED) R.string.mark_season_unwatched
+                                            else R.string.mark_season_watched
+                                        )
+                                        seasonButton.icon = AppCompatResources.getDrawable(
+                                            context,
+                                            if (endpoint == ACTION_MARK_SEASON_WATCHED) R.drawable.ic_close
+                                            else R.drawable.ic_done_2
+                                        )
                                     }
+
+                                    currentEpisodeAdapter?.let { adapter ->
+                                        val newWatchedStatus = endpoint == ACTION_MARK_SEASON_WATCHED
+                                        episodes.forEach { epNum ->
+                                            adapter.updateEpisodeWatched(epNum, newWatchedStatus)
+                                        }
+                                    }
+                                } else {
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
-                            } else {
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -559,23 +560,24 @@ class ShowSimklAdapter(
                 override fun onResponse(call: Call, response: Response) {
                     val isSuccess = response.isSuccessful
                     response.close()
-                    if (isSuccess) {
-                        CoroutineScope(Dispatchers.IO).launch {
-                            val db = SimklDatabaseHelper(context)
-                            if (newWatchedStatus) {
-                                db.addEpisodeToWatched(simklId, tvShowId, seasonNumber, episodeNumber, currentDateTime)
-                            } else {
-                                db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
+                    CoroutineScope(Dispatchers.IO).launch {
+                        if (isSuccess) {
+                            SimklDatabaseHelper(context).use { db ->
+                                if (newWatchedStatus) {
+                                    db.addEpisodeToWatched(simklId, tvShowId, seasonNumber, episodeNumber, currentDateTime)
+                                } else {
+                                    db.removeEpisodeFromWatched(tvShowId, seasonNumber, episodeNumber)
+                                }
                             }
                         }
-                    }
-                    Handler(Looper.getMainLooper()).post {
-                        if (isSuccess) {
-                            bottomSheetBinding?.addToWatched?.icon = AppCompatResources.getDrawable(
-                                context,
-                                if (newWatchedStatus) R.drawable.ic_done_2 else R.drawable.ic_close
-                            )
-                            currentEpisodeAdapter?.updateEpisodeWatched(episodeNumber, newWatchedStatus)
+                        withContext(Dispatchers.Main) {
+                            if (isSuccess) {
+                                bottomSheetBinding?.addToWatched?.icon = AppCompatResources.getDrawable(
+                                    context,
+                                    if (newWatchedStatus) R.drawable.ic_done_2 else R.drawable.ic_close
+                                )
+                                currentEpisodeAdapter?.updateEpisodeWatched(episodeNumber, newWatchedStatus)
+                            }
                         }
                     }
                 }

@@ -755,20 +755,19 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         if (packageName != null) {
             customTabsIntent.intent.setPackage(packageName)
-            CustomTabsClient.bindCustomTabsService(
-                mActivity,
-                packageName,
-                object : CustomTabsServiceConnection() {
-                    override fun onCustomTabsServiceConnected(
-                        componentName: ComponentName,
-                        customTabsClient: CustomTabsClient
-                    ) {
-                        customTabsClient.warmup(0L)
-                    }
-
-                    override fun onServiceDisconnected(name: ComponentName) {}
+            val connection = object : CustomTabsServiceConnection() {
+                override fun onCustomTabsServiceConnected(
+                    componentName: ComponentName,
+                    customTabsClient: CustomTabsClient
+                ) {
+                    customTabsClient.warmup(0L)
                 }
-            )
+
+                override fun onServiceDisconnected(name: ComponentName) {}
+            }
+            if (CustomTabsClient.bindCustomTabsService(mActivity, packageName, connection)) {
+                customTabsConnection = connection
+            }
         } else {
             Log.w("CT", "No CT supported browser available")
         }
@@ -2831,20 +2830,21 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         return withContext(Dispatchers.IO) {
             try {
-                val response = client.newCall(request).execute()
-                if (response.isSuccessful) {
-                    val responseBody = response.body.string()
-                    if (responseBody != null) {
-                        val episodeJson = JSONObject(responseBody)
-                        episodeJson.put("show_id", showId)
-                        episodeJson
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val responseBody = response.body.string()
+                        if (responseBody != null) {
+                            val episodeJson = JSONObject(responseBody)
+                            episodeJson.put("show_id", showId)
+                            episodeJson
+                        } else {
+                            Log.e("DetailActivity", "Empty response body for episode details: S$seasonNumber E$episodeNumber")
+                            null
+                        }
                     } else {
-                        Log.e("DetailActivity", "Empty response body for episode details: S$seasonNumber E$episodeNumber")
+                        Log.e("DetailActivity", "API call failed for episode S$seasonNumber E$episodeNumber: ${response.code} ${response.message}")
                         null
                     }
-                } else {
-                    Log.e("DetailActivity", "API call failed for episode S$seasonNumber E$episodeNumber: ${response.code} ${response.message}")
-                    null
                 }
             } catch (e: Exception) {
                 Log.e("DetailActivity", "Exception fetching episode S$seasonNumber E$episodeNumber: ", e)
@@ -3053,7 +3053,8 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
             // Retrieve and present saved data of the show.
             val cursor = databaseHelper.getMovieCursor(movieId)
-            if (cursor.count > 0) {
+            try {
+                if (cursor.count > 0) {
                 cursor.moveToFirst()
                 // Set the rating to the personal rating of the user.
                 val personalRating = cursor.getFloat(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING))
@@ -3278,6 +3279,9 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
                 // Make it possible to change the values.
                 binding.editIcon.visibility = View.VISIBLE
+            }
+            } finally {
+                cursor.close()
             }
 
             // Set TMDB rating if it exists
@@ -3653,50 +3657,49 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 // Save the category to the database
                 val showValues = ContentValues()
                 database = databaseHelper.writableDatabase
-                val cursor = databaseHelper.getMovieCursor(movieId)
-
                 val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date())
                 val category = getCategoryNumber(position)
 
-                if (cursor.moveToFirst()) {
-                    if (category == MovieDatabaseHelper.CATEGORY_WATCHING) {
-                        if (cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE)) == null) {
-                            showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
-                            binding.startDateButton.text = currentDate
-                            binding.movieStartDate.text = getString(R.string.start_date, currentDate)
-                        }
-                    } else if (category == MovieDatabaseHelper.CATEGORY_WATCHED) {
-                        val startDate = cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE))
-                        if (startDate == null) {
-                            showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
-                            binding.startDateButton.text = currentDate
-                            binding.movieStartDate.text = getString(R.string.start_date, currentDate)
-                        }
-                        showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE, currentDate)
-                        binding.endDateButton.text = currentDate
-                        binding.movieFinishDate.text = getString(R.string.finish_date, currentDate)
-                    }
-
-                    // Check if the show is already watched and if the user changed the category.
-                    if (getCategoryNumber(position) == 1 && cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_CATEGORIES)) != getCategoryNumber(position)) {
-
-                        // If the user hasn't set their own watched value, automatically set it.
-                        val timesWatchedCount = cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED))
-                        if (timesWatchedCount == 0) { showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED, 1)
-                            binding.timesWatched.setText("1")
+                databaseHelper.getMovieCursor(movieId).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        if (category == MovieDatabaseHelper.CATEGORY_WATCHING) {
+                            if (cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE)) == null) {
+                                showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
+                                binding.startDateButton.text = currentDate
+                                binding.movieStartDate.text = getString(R.string.start_date, currentDate)
+                            }
+                        } else if (category == MovieDatabaseHelper.CATEGORY_WATCHED) {
+                            val startDate = cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE))
+                            if (startDate == null) {
+                                showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
+                                binding.startDateButton.text = currentDate
+                                binding.movieStartDate.text = getString(R.string.start_date, currentDate)
+                            }
+                            showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE, currentDate)
+                            binding.endDateButton.text = currentDate
+                            binding.movieFinishDate.text = getString(R.string.finish_date, currentDate)
                         }
 
-                        // Fetch seasons data and add to database if category is changed to "watched"
-                        lifecycleScope.launch {
-                            fetchMovieDetailsCoroutine()
-                            addSeasonsAndEpisodesToDatabase()
+                        // Check if the show is already watched and if the user changed the category.
+                        if (getCategoryNumber(position) == 1 && cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_CATEGORIES)) != getCategoryNumber(position)) {
+
+                            // If the user hasn't set their own watched value, automatically set it.
+                            val timesWatchedCount = cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED))
+                            if (timesWatchedCount == 0) { showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED, 1)
+                                binding.timesWatched.setText("1")
+                            }
+
+                            // Fetch seasons data and add to database if category is changed to "watched"
+                            lifecycleScope.launch {
+                                fetchMovieDetailsCoroutine()
+                                addSeasonsAndEpisodesToDatabase()
+                            }
                         }
                     }
                 }
 
                 showValues.put(MovieDatabaseHelper.COLUMN_CATEGORIES, getCategoryNumber(position))
                 database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                database.close()
             }
 
             // Initialize step size from SharedPreferences
@@ -3711,7 +3714,6 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED, timesWatched)
                     database = databaseHelper.writableDatabase
                     database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                    database.close()
 
                     // Update the view
                     binding.movieRewatched.text = getString(R.string.times_watched, timesWatched)
@@ -3740,7 +3742,6 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_RATING, value)
                     database = databaseHelper.writableDatabase
                     database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                    database.close()
 
                     // Update the view
                     val localizedTen = String.format(Locale.getDefault(), "%.1f", 10.0f)
@@ -3758,7 +3759,6 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     showValues.put(MovieDatabaseHelper.COLUMN_MOVIE_REVIEW, review)
                     database = databaseHelper.writableDatabase
                     database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                    database.close()
 
                     if (review.isNotEmpty()) {
                         binding.movieReviewText.text = getString(R.string.reviews, review)
@@ -6227,6 +6227,18 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             } catch (e: Exception) {
                 Toast.makeText(this, getString(R.string.custom_app_not_found), Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private var customTabsConnection: CustomTabsServiceConnection? = null
+
+    override fun onDestroy() {
+        super.onDestroy()
+        customTabsConnection?.let {
+            try {
+                unbindService(it)
+            } catch (_: Exception) {}
+            customTabsConnection = null
         }
     }
 }

@@ -558,6 +558,7 @@ class EpisodeAdapter(
                     val date = binding.dateTextView.text.toString()
                     val review = binding.episodeReview.text.toString()
                     val adapterPosition = holder.bindingAdapterPosition
+                    if (adapterPosition == RecyclerView.NO_POSITION) return@setOnClickListener
                     val episode1 = episodes[adapterPosition]
                     episode1.setWatchDate(date)
                     episode1.setRating(episodeRating)
@@ -652,6 +653,7 @@ class EpisodeAdapter(
             }.format(Date())
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -801,6 +803,7 @@ class EpisodeAdapter(
         holder.binding.btnAddToTraktList.setOnClickListener {
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -956,56 +959,48 @@ class EpisodeAdapter(
 
     private suspend fun getSeasonsFromTmdbDatabase(showId: Int): List<Int> {
         return withContext(Dispatchers.IO) {
-            val dbHelper = TmdbDetailsDatabaseHelper(context)
-            val db = dbHelper.readableDatabase
-            val cursor = db.query(
-                TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
-                arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
-                "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
-                arrayOf(showId.toString()),
-                null, null, null
-            )
-
-            val seasons = if (cursor.moveToFirst()) {
-                parseSeasonsTmdb(cursor.getString(cursor.getColumnIndexOrThrow(
-                    TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
-                )))
-            } else {
-                emptyList()
+            TmdbDetailsDatabaseHelper(context).use { dbHelper ->
+                dbHelper.readableDatabase.query(
+                    TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
+                    arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
+                    "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
+                    arrayOf(showId.toString()),
+                    null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        parseSeasonsTmdb(cursor.getString(cursor.getColumnIndexOrThrow(
+                            TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
+                        )))
+                    } else {
+                        emptyList()
+                    }
+                }
             }
-
-            cursor.close()
-            db.close()
-            seasons
         }
     }
 
     private suspend fun getEpisodesForSeasonFromTmdbDatabase(showId: Int, seasonNumber: Int): List<Int> {
         return withContext(Dispatchers.IO) {
-            val dbHelper = TmdbDetailsDatabaseHelper(context)
-            val db = dbHelper.readableDatabase
-            val cursor = db.query(
-                TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
-                arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
-                "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
-                arrayOf(showId.toString()),
-                null, null, null
-            )
-
-            val episodes = if (cursor.moveToFirst()) {
-                parseEpisodesForSeasonTmdb(
-                    cursor.getString(cursor.getColumnIndexOrThrow(
-                        TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
-                    )),
-                    seasonNumber
-                )
-            } else {
-                emptyList()
+            TmdbDetailsDatabaseHelper(context).use { dbHelper ->
+                dbHelper.readableDatabase.query(
+                    TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
+                    arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
+                    "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
+                    arrayOf(showId.toString()),
+                    null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        parseEpisodesForSeasonTmdb(
+                            cursor.getString(cursor.getColumnIndexOrThrow(
+                                TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
+                            )),
+                            seasonNumber
+                        )
+                    } else {
+                        emptyList()
+                    }
+                }
             }
-
-            cursor.close()
-            db.close()
-            episodes
         }
     }
 
@@ -1116,6 +1111,7 @@ class EpisodeAdapter(
         binding.btnSubmit.setOnClickListener {
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -1167,6 +1163,7 @@ class EpisodeAdapter(
         binding.btnDelete.setOnClickListener {
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -1251,6 +1248,7 @@ class EpisodeAdapter(
         binding.removeHistory.setOnClickListener {
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -1302,6 +1300,7 @@ class EpisodeAdapter(
         binding.btnWatchingNow.setOnClickListener {
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -1354,6 +1353,7 @@ class EpisodeAdapter(
         binding.btnWatchedNow.setOnClickListener {
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -1405,6 +1405,7 @@ class EpisodeAdapter(
         binding.btnWatchedAtRelease.setOnClickListener {
             val token = tktaccessToken
             if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
                 Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }

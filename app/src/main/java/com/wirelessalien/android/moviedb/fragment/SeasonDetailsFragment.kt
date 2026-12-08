@@ -265,40 +265,42 @@ class SeasonDetailsFragment : Fragment() {
                                 }
 
                                 override fun onResponse(call: Call, response: Response) {
-                                    val wasSuccessful = response.isSuccessful
-                                    val responseMsg = response.message
-                                    val appContext = context?.applicationContext
-                                    if (wasSuccessful && appContext != null) {
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            TraktDatabaseHelper(appContext).use { dbHelper ->
-                                                when (isInWatched) {
-                                                    true -> {
-                                                        episodes.forEach { episode ->
-                                                            dbHelper.removeEpisodeFromHistory(tvShowId, seasonNumber, episode.episodeNumber)
-                                                            dbHelper.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
+                                    response.use { res ->
+                                        val wasSuccessful = res.isSuccessful
+                                        val responseMsg = res.message
+                                        val appContext = context?.applicationContext
+                                        if (wasSuccessful && appContext != null) {
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                TraktDatabaseHelper(appContext).use { dbHelper ->
+                                                    when (isInWatched) {
+                                                        true -> {
+                                                            episodes.forEach { episode ->
+                                                                dbHelper.removeEpisodeFromHistory(tvShowId, seasonNumber, episode.episodeNumber)
+                                                                dbHelper.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
+                                                            }
+                                                            isInWatched = false
                                                         }
-                                                        isInWatched = false
-                                                    }
-                                                    false -> {
-                                                        episodes.forEach { episode ->
-                                                            dbHelper.addEpisodeToHistory(tvShowName, traktId, tvShowId, "episode", seasonNumber, episode.episodeNumber, currentDateTime)
-                                                            dbHelper.addEpisodeToWatched(traktId, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                                                        false -> {
+                                                            episodes.forEach { episode ->
+                                                                dbHelper.addEpisodeToHistory(tvShowName, traktId, tvShowId, "episode", seasonNumber, episode.episodeNumber, currentDateTime)
+                                                                dbHelper.addEpisodeToWatched(traktId, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                                                            }
+                                                            dbHelper.addEpisodeToWatchedTable(tvShowId, traktId, "show", tvShowName, currentDateTime)
+                                                            isInWatched = true
                                                         }
-                                                        dbHelper.addEpisodeToWatchedTable(tvShowId, traktId, "show", tvShowName, currentDateTime)
-                                                        isInWatched = true
                                                     }
                                                 }
+                                                withContext(Dispatchers.Main) {
+                                                    if (!isAdded) return@withContext
+                                                    Toast.makeText(context, if (!isInWatched) R.string.episodes_removed else R.string.episodes_added, Toast.LENGTH_SHORT).show()
+                                                    adapter.notifyDataSetChanged()
+                                                    requireActivity().invalidateOptionsMenu()
+                                                }
                                             }
-                                            withContext(Dispatchers.Main) {
-                                                if (!isAdded) return@withContext
-                                                Toast.makeText(context, if (!isInWatched) R.string.episodes_removed else R.string.episodes_added, Toast.LENGTH_SHORT).show()
-                                                adapter.notifyDataSetChanged()
-                                                requireActivity().invalidateOptionsMenu()
+                                        } else {
+                                            activity?.runOnUiThread {
+                                                Toast.makeText(context, responseMsg, Toast.LENGTH_SHORT).show()
                                             }
-                                        }
-                                    } else {
-                                        activity?.runOnUiThread {
-                                            Toast.makeText(context, responseMsg, Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
@@ -422,13 +424,13 @@ class SeasonDetailsFragment : Fragment() {
                                         db.addEpisodeNumber(tvShowId, sNum, listOf(episode.episodeNumber), currentDate)
                                     }
                                 }
-                                Toast.makeText(requireContext(), R.string.episodes_removed, Toast.LENGTH_SHORT).show()
+                                Toast.makeText(requireContext(), R.string.episodes_added, Toast.LENGTH_SHORT).show()
                             } else {
                                 for (episode in episodes) {
                                     val sNum = if (isGroup) episode.seasonNumber else currentTabNumber
                                     db.removeEpisodeNumber(tvShowId, sNum, listOf(episode.episodeNumber))
                                 }
-                                Toast.makeText(requireContext(), R.string.episodes_added, Toast.LENGTH_SHORT).show()
+                                Toast.makeText(requireContext(), R.string.episodes_removed, Toast.LENGTH_SHORT).show()
                             }
                             adapter.updateEpisodes(episodes)
                             adapter.notifyDataSetChanged()

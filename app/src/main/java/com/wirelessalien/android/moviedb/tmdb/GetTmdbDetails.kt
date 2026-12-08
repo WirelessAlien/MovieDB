@@ -42,85 +42,83 @@ class GetTmdbDetails(private val context: Context, private val tmdbApiKey: Strin
 
     suspend fun fetchAndSaveTmdbDetails(updateProgress: (String, Int) -> Unit) {
         withContext(Dispatchers.IO) {
-            val traktDbHelper = TraktDatabaseHelper(context)
-            val traktDb = traktDbHelper.readableDatabase
+            TraktDatabaseHelper(context).use { traktDbHelper ->
+                TmdbDetailsDatabaseHelper(context).use { tmdbDbHelper ->
+                    val traktDb = traktDbHelper.readableDatabase
+                    val tmdbDb = tmdbDbHelper.readableDatabase
 
-            val tables = listOf(
-                TraktDatabaseHelper.TABLE_COLLECTION,
-                TraktDatabaseHelper.TABLE_WATCHLIST,
-                TraktDatabaseHelper.TABLE_HISTORY,
-                TraktDatabaseHelper.TABLE_FAVORITE,
-                TraktDatabaseHelper.TABLE_RATING,
-                TraktDatabaseHelper.TABLE_WATCHED,
-                TraktDatabaseHelper.TABLE_LIST_ITEM,
-                TraktDatabaseHelper.TABLE_CALENDER
-            )
-            val tmdbDbHelper = TmdbDetailsDatabaseHelper(context)
-            val tmdbDb = tmdbDbHelper.readableDatabase
-
-            var totalItems = 0
-            var processedItems = 0
-
-            for (table in tables) {
-                val cursor = traktDb.query(
-                    table,
-                    arrayOf(TraktDatabaseHelper.COL_TMDB, TraktDatabaseHelper.COL_TYPE, TraktDatabaseHelper.COL_SHOW_TMDB),
-                    null, null, null, null, null
-                )
-                totalItems += cursor.count
-                cursor.close()
-            }
-
-            for (table in tables) {
-                val cursor = traktDb.query(
-                    table,
-                    arrayOf(TraktDatabaseHelper.COL_TMDB, TraktDatabaseHelper.COL_TYPE, TraktDatabaseHelper.COL_SHOW_TMDB),
-                    null, null, null, null, null
-                )
-
-                while (cursor.moveToNext()) {
-                    val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_TMDB))
-                    val type = cursor.getString(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_TYPE))
-                    val showTmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_SHOW_TMDB))
-
-                    if (type == "person") {
-                        processedItems++
-                        val progress = if (totalItems > 0) (processedItems * 100) / totalItems else 100
-                        updateProgress(
-                            context.getString(R.string.fetching_item_of, processedItems, totalItems), progress)
-                        continue
-                    }
-
-                    val idToCheck = if (type == "season" || type == "episode") showTmdbId else tmdbId
-
-                    val tmdbCursor = tmdbDb.query(
-                        TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
-                        arrayOf(TmdbDetailsDatabaseHelper.COL_ID),
-                        "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
-                        arrayOf(idToCheck.toString()),
-                        null, null, null
+                    val tables = listOf(
+                        TraktDatabaseHelper.TABLE_COLLECTION,
+                        TraktDatabaseHelper.TABLE_WATCHLIST,
+                        TraktDatabaseHelper.TABLE_HISTORY,
+                        TraktDatabaseHelper.TABLE_FAVORITE,
+                        TraktDatabaseHelper.TABLE_RATING,
+                        TraktDatabaseHelper.TABLE_WATCHED,
+                        TraktDatabaseHelper.TABLE_LIST_ITEM,
+                        TraktDatabaseHelper.TABLE_CALENDER
                     )
 
-                    if (!tmdbCursor.moveToFirst()) {
-                        try {
-                            rateLimiter.acquire()
-                            val tmdbDetails = fetchTmdbDetails(idToCheck, type)
-                            saveTmdbDetailsToDb(tmdbDetails)
-                        } catch (e: Exception) {
-                            Log.e("GetTmdbDetails", "Failed to fetch/save TMDB details for ID $idToCheck ($type): ${e.message}")
+                    var totalItems = 0
+                    var processedItems = 0
+
+                    for (table in tables) {
+                        traktDb.query(
+                            table,
+                            arrayOf(TraktDatabaseHelper.COL_TMDB, TraktDatabaseHelper.COL_TYPE, TraktDatabaseHelper.COL_SHOW_TMDB),
+                            null, null, null, null, null
+                        ).use { cursor ->
+                            totalItems += cursor.count
                         }
                     }
-                    tmdbCursor.close()
 
-                    processedItems++
-                    val progress = if (totalItems > 0) (processedItems * 100) / totalItems else 100
-                    updateProgress(
-                        context.getString(R.string.fetching_item_of, processedItems, totalItems), progress)
+                    for (table in tables) {
+                        traktDb.query(
+                            table,
+                            arrayOf(TraktDatabaseHelper.COL_TMDB, TraktDatabaseHelper.COL_TYPE, TraktDatabaseHelper.COL_SHOW_TMDB),
+                            null, null, null, null, null
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_TMDB))
+                                val type = cursor.getString(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_TYPE))
+                                val showTmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(TraktDatabaseHelper.COL_SHOW_TMDB))
+
+                                if (type == "person") {
+                                    processedItems++
+                                    val progress = if (totalItems > 0) (processedItems * 100) / totalItems else 100
+                                    updateProgress(
+                                        context.getString(R.string.fetching_item_of, processedItems, totalItems), progress)
+                                    continue
+                                }
+
+                                val idToCheck = if (type == "season" || type == "episode") showTmdbId else tmdbId
+
+                                tmdbDb.query(
+                                    TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
+                                    arrayOf(TmdbDetailsDatabaseHelper.COL_ID),
+                                    "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
+                                    arrayOf(idToCheck.toString()),
+                                    null, null, null
+                                ).use { tmdbCursor ->
+                                    if (!tmdbCursor.moveToFirst()) {
+                                        try {
+                                            rateLimiter.acquire()
+                                            val tmdbDetails = fetchTmdbDetails(idToCheck, type)
+                                            saveTmdbDetailsToDb(tmdbDetails)
+                                        } catch (e: Exception) {
+                                            Log.e("GetTmdbDetails", "Failed to fetch/save TMDB details for ID $idToCheck ($type): ${e.message}")
+                                        }
+                                    }
+                                }
+
+                                processedItems++
+                                val progress = if (totalItems > 0) (processedItems * 100) / totalItems else 100
+                                updateProgress(
+                                    context.getString(R.string.fetching_item_of, processedItems, totalItems), progress)
+                            }
+                        }
+                    }
                 }
-                cursor.close()
             }
-            traktDb.close()
-            tmdbDb.close()
         }
     }
 
@@ -193,18 +191,18 @@ class GetTmdbDetails(private val context: Context, private val tmdbApiKey: Strin
             }
 
             val request = Request.Builder().url(url).build()
-            val response = client.newCall(request).execute()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("TMDB API call failed: HTTP ${response.code}")
+                }
 
-            if (!response.isSuccessful) {
-                throw IOException("TMDB API call failed: HTTP ${response.code}")
+                val responseBody = response.body?.string()
+                if (responseBody.isNullOrEmpty()) {
+                    throw IOException("Empty response from TMDB API")
+                }
+
+                JSONObject(responseBody)
             }
-
-            val responseBody = response.body?.string()
-            if (responseBody.isNullOrEmpty()) {
-                throw IOException("Empty response from TMDB API")
-            }
-
-            JSONObject(responseBody)
         }
     }
 
@@ -214,16 +212,15 @@ class GetTmdbDetails(private val context: Context, private val tmdbApiKey: Strin
             return
         }
 
-        val dbHelper = TmdbDetailsDatabaseHelper(context)
-        val db = dbHelper.writableDatabase
+        TmdbDetailsDatabaseHelper(context).use { dbHelper ->
+            val db = dbHelper.writableDatabase
 
-        val type = if (details.has("title") && !details.optString("title").isNullOrEmpty()) "movie"
-        else if (details.has("name") && !details.optString("name").isNullOrEmpty()) "show"
-        else {
-            Log.i("GetTmdbDetailsSaved", "Skipping save: No 'title' or 'name' field found in JSON object.")
-            db.close()
-            return
-        }
+            val type = if (details.has("title") && !details.optString("title").isNullOrEmpty()) "movie"
+            else if (details.has("name") && !details.optString("name").isNullOrEmpty()) "show"
+            else {
+                Log.i("GetTmdbDetailsSaved", "Skipping save: No 'title' or 'name' field found in JSON object.")
+                return
+            }
 
         try {
             db.delete(
@@ -292,10 +289,9 @@ class GetTmdbDetails(private val context: Context, private val tmdbApiKey: Strin
                     android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE
                 )
             }
-        } catch (e: Exception) {
-            Log.e("GetTmdbDetailsSaved", "Error saving TMDB details to database: ${e.message}")
-        } finally {
-            db.close()
+            } catch (e: Exception) {
+                Log.e("GetTmdbDetailsSaved", "Error saving TMDB details to database: ${e.message}")
+            }
         }
     }
 }

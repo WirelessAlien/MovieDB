@@ -36,7 +36,6 @@ object NetworkClient {
         if (customDnsEnabled) {
             val appCache = okhttp3.Cache(java.io.File(context.cacheDir, "okhttpcache"), 10 * 1024 * 1024)
             val bootstrapClient = OkHttpClient.Builder()
-                .cache(appCache)
                 .build()
 
             val dnsBuilder = DnsOverHttps.Builder().client(bootstrapClient)

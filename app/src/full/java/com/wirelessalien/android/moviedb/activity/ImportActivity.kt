@@ -104,7 +104,10 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         googleSignIn = GoogleCredSignIn(this, serverClientId)
         pickFileLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK && result.data != null) {
-                val archiveFileUri = result.data!!.data
+                val archiveFileUri = result.data?.data ?: run {
+                    Toast.makeText(this, getString(R.string.file_picked_fail), Toast.LENGTH_SHORT).show()
+                    return@registerForActivityResult
+                }
                 val rawFileName = getArchiveFileName(archiveFileUri) ?: "imported_file"
                 val fileName = File(rawFileName).name.ifEmpty { "imported_file" }
                 
@@ -192,26 +195,30 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         }
 
         val backupFileType = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getString("backup_file_type", "DB")
-        val fileName = when (backupFileType) {
-            "ZIP (Complete App Data)", "ZIP" -> "app_data_backup.zip"
-            else -> "movies.db"
-        }
+        val preferZip = backupFileType == "ZIP (Complete App Data)" || backupFileType == "ZIP"
+        val primaryName = if (preferZip) "app_data_backup.zip" else "movies.db"
+        val fallbackName = if (preferZip) "movies.db" else "app_data_backup.zip"
 
-        val lastSlash = url.lastIndexOf('/')
-        if (lastSlash != -1 && lastSlash < url.length - 1) {
-            val lastSegment = url.substring(lastSlash + 1)
-            if (lastSegment.endsWith(".db", true) || lastSegment.endsWith(".json", true) || lastSegment.endsWith(".csv", true) || lastSegment.endsWith(".zip", true)) {
-                url = url.substring(0, lastSlash + 1) + fileName
+        fun buildWebDavUrl(baseUrl: String, targetFileName: String): String {
+            val lastSlash = baseUrl.lastIndexOf('/')
+            return if (lastSlash != -1 && lastSlash < baseUrl.length - 1) {
+                val lastSegment = baseUrl.substring(lastSlash + 1)
+                if (lastSegment.endsWith(".db", true) || lastSegment.endsWith(".json", true) || lastSegment.endsWith(".csv", true) || lastSegment.endsWith(".zip", true)) {
+                    baseUrl.substring(0, lastSlash + 1) + targetFileName
+                } else {
+                    "$baseUrl/$targetFileName"
+                }
+            } else if (baseUrl.endsWith("/")) {
+                baseUrl + targetFileName
             } else {
-                url = "$url/$fileName"
+                "$baseUrl/$targetFileName"
             }
-        } else if (url.endsWith("/")) {
-            url += fileName
-        } else {
-            url = "$url/$fileName"
         }
 
-        if (!url.endsWith(".db", true) && !url.endsWith(".zip", true)) {
+        val primaryUrl = buildWebDavUrl(url, primaryName)
+        val fallbackUrl = buildWebDavUrl(url, fallbackName)
+
+        if (!primaryUrl.endsWith(".db", true) && !primaryUrl.endsWith(".zip", true)) {
             Toast.makeText(this, getString(R.string.json_import_not_supported), Toast.LENGTH_LONG).show()
             return
         }
@@ -219,12 +226,18 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         binding.progressIndicator.visibility = View.VISIBLE
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val isZip = fileName.endsWith(".zip", true) || url.endsWith(".zip", true)
-                val tempFile = File(cacheDir, if (isZip) "webdav_backup.zip" else "webdav_backup.db")
+                var matchedIsZip = primaryName.endsWith(".zip", true)
+                var tempFile = File(cacheDir, if (matchedIsZip) "webdav_backup.zip" else "webdav_backup.db")
                 try {
-                    val success = WebDavHelper.downloadFile(url, username, password, tempFile)
+                    var success = WebDavHelper.downloadFile(primaryUrl, username, password, tempFile)
+                    if (!success) {
+                        tempFile.delete()
+                        matchedIsZip = fallbackName.endsWith(".zip", true)
+                        tempFile = File(cacheDir, if (matchedIsZip) "webdav_backup.zip" else "webdav_backup.db")
+                        success = WebDavHelper.downloadFile(fallbackUrl, username, password, tempFile)
+                    }
                     if (success) {
-                        if (isZip) {
+                        if (matchedIsZip) {
                             tempFile.inputStream().use { input ->
                                 com.wirelessalien.android.moviedb.helper.AppDataZipHelper.importAppDataFromZip(applicationContext, input)
                             }
@@ -247,7 +260,7 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
                         
                         withContext(Dispatchers.Main) {
                             binding.progressIndicator.visibility = View.GONE
-                            fetchEpisodeDataAfterImport(isFullAppData = isZip)
+                            fetchEpisodeDataAfterImport(isFullAppData = matchedIsZip)
                         }
                     } else {
                         withContext(Dispatchers.Main) {
@@ -424,17 +437,21 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
     }
 
     private fun getArchiveFileName(uri: Uri?): String? {
+        if (uri == null) return null
         var result: String? = null
-        if (uri!!.scheme == "content") {
-            contentResolver.query(uri, null, null, null, null).use { cursor ->
-                if (cursor != null && cursor.moveToFirst()) {
-                    result = cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+        if (uri.scheme == "content") {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx != -1) {
+                        result = cursor.getString(idx)
+                    }
                 }
             }
         }
         if (result == null) {
-            val path = uri.path
-            val cut = path!!.lastIndexOf('/')
+            val path = uri.path ?: return null
+            val cut = path.lastIndexOf('/')
             if (cut != -1) {
                 result = path.substring(cut + 1)
             }

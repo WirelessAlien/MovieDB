@@ -444,30 +444,41 @@ class TraktDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE
         val db = writableDatabase
         val traktId = values.getAsInteger(COL_TRAKT_ID)
         val type = values.getAsString(COL_TYPE)
+        val listId = values.getAsInteger(COL_LIST_ID)
 
-        val cursor = db.query(
+        val selection = if (listId != null) {
+            "$COL_TRAKT_ID = ? AND $COL_TYPE = ? AND $COL_LIST_ID = ?"
+        } else {
+            "$COL_TRAKT_ID = ? AND $COL_TYPE = ?"
+        }
+        val selectionArgs = if (listId != null) {
+            arrayOf(traktId.toString(), type, listId.toString())
+        } else {
+            arrayOf(traktId.toString(), type)
+        }
+
+        db.query(
             TABLE_LIST_ITEM,
             arrayOf(COL_ID),
-            "$COL_TRAKT_ID = ? AND $COL_TYPE = ?",
-            arrayOf(traktId.toString(), type),
+            selection,
+            selectionArgs,
             null,
             null,
             null
-        )
-
-        if (cursor.count > 0) {
-            // Data exists, update it
-            db.update(
-                TABLE_LIST_ITEM,
-                values,
-                "$COL_TRAKT_ID = ? AND $COL_TYPE = ?",
-                arrayOf(traktId.toString(), type)
-            )
-        } else {
-            // Data does not exist, insert it
-            db.insert(TABLE_LIST_ITEM, null, values)
+        ).use { cursor ->
+            if (cursor.count > 0) {
+                // Data exists, update it
+                db.update(
+                    TABLE_LIST_ITEM,
+                    values,
+                    selection,
+                    selectionArgs
+                )
+            } else {
+                // Data does not exist, insert it
+                db.insert(TABLE_LIST_ITEM, null, values)
+            }
         }
-        cursor.close()
     }
 
     companion object {

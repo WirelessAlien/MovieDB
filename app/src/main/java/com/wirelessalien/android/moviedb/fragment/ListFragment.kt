@@ -763,12 +763,12 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         activityBinding.toggleButtonGroup.root.visibility = View.GONE
 
         when (binding.chipGroup.checkedChipId) {
-            R.id.chipUpcoming -> {
-                // Hide the FAB if the "Upcoming" chip is checked
+            R.id.chipUpcoming, R.id.chipWatched, R.id.chipOnHold, R.id.chipDropped, R.id.chipPlanToWatch -> {
                 activityBinding.fab.visibility = View.GONE
                 activityBinding.fab2.visibility = View.GONE
             }
             R.id.chipWatching -> {
+                activityBinding.fab2.visibility = View.GONE
                 if (preferences.getBoolean("key_show_continue_watching", true)) {
                     activityBinding.fab.visibility = View.GONE
                 } else {
@@ -785,6 +785,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 activityBinding.fab.setImageResource(R.drawable.ic_filter_list)
                 activityBinding.fab.visibility = View.VISIBLE
                 activityBinding.fab.isEnabled = true
+                activityBinding.fab2.visibility = View.VISIBLE
                 activityBinding.fab.setOnClickListener {
                     val intent = Intent(requireContext().applicationContext, FilterActivity::class.java)
                     intent.putExtra("prefs_name", FilterActivity.FILTER_PREFERENCES)
@@ -1997,14 +1998,19 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                     } else {
                         MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE
                     }
-                    val simpleDateFormat = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+                    val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+                    val legacyDateFormat = SimpleDateFormat("dd-MM-yyyy", Locale.US).apply { isLenient = false }
                     fun parseDate(obj: JSONObject): Date {
                         val dateString = obj.optString(dateField)
                         return if (dateString.isNotEmpty()) {
                             try {
-                                simpleDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
+                                isoDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
                             } catch (e: ParseException) {
-                                Date(Long.MIN_VALUE)
+                                try {
+                                    legacyDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
+                                } catch (e2: ParseException) {
+                                    Date(Long.MIN_VALUE)
+                                }
                             }
                         } else {
                             Date(Long.MIN_VALUE)
@@ -2233,7 +2239,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
 
                         if (cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_MOVIE)) != 1) {
                             put(ShowBaseAdapter.KEY_NAME,
-                                cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_TITLE)))
+                                cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_TITLE)))
                             put(ShowBaseAdapter.KEY_DATE_SERIES,
                                 cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_RELEASE_DATE)))
                         }

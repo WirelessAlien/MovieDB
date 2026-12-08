@@ -52,24 +52,24 @@ class PersonCreditsWorker(context: Context, workerParams: WorkerParameters) : Co
     private val client = com.wirelessalien.android.moviedb.NetworkClient.client
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val peopleDbHelper = PeopleDatabaseHelper(applicationContext)
+        val scheduledDbHelper = ScheduledNotificationDatabaseHelper(applicationContext)
+        val notificationDbHelper = NotificationDatabaseHelper(applicationContext)
         try {
-            val peopleDbHelper = PeopleDatabaseHelper(applicationContext)
-            val scheduledDbHelper = ScheduledNotificationDatabaseHelper(applicationContext)
-            val notificationDbHelper = NotificationDatabaseHelper(applicationContext)
             val alarmManager = applicationContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-            val cursor = peopleDbHelper.readableDatabase.rawQuery(PeopleDatabaseHelper.SELECT_ALL, null)
             val peopleIds = mutableListOf<Int>()
             val peopleNames = mutableMapOf<Int, String>()
-            if (cursor.moveToFirst()) {
-                do {
-                    val id = cursor.getInt(cursor.getColumnIndexOrThrow(PeopleDatabaseHelper.COLUMN_ID))
-                    val name = cursor.getString(cursor.getColumnIndexOrThrow(PeopleDatabaseHelper.COLUMN_NAME))
-                    peopleIds.add(id)
-                    peopleNames[id] = name
-                } while (cursor.moveToNext())
+            peopleDbHelper.readableDatabase.rawQuery(PeopleDatabaseHelper.SELECT_ALL, null).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    do {
+                        val id = cursor.getInt(cursor.getColumnIndexOrThrow(PeopleDatabaseHelper.COLUMN_ID))
+                        val name = cursor.getString(cursor.getColumnIndexOrThrow(PeopleDatabaseHelper.COLUMN_NAME))
+                        peopleIds.add(id)
+                        peopleNames[id] = name
+                    } while (cursor.moveToNext())
+                }
             }
-            cursor.close()
 
             val apiReadAccessToken = ConfigHelper.getConfigValue(applicationContext, "api_read_access_token")
 
@@ -109,6 +109,10 @@ class PersonCreditsWorker(context: Context, workerParams: WorkerParameters) : Co
         } catch (e: Exception) {
             Log.e("PersonCreditsWorker", "Error in worker", e)
             Result.failure()
+        } finally {
+            peopleDbHelper.close()
+            scheduledDbHelper.close()
+            notificationDbHelper.close()
         }
     }
 
@@ -126,8 +130,14 @@ class PersonCreditsWorker(context: Context, workerParams: WorkerParameters) : Co
     ) {
         if (creditsArray == null) return
 
-        val apiDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val apiDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val currentDate = Date()
+        val todayMidnight = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.time
 
         for (i in 0 until creditsArray.length()) {
             val credit = creditsArray.optJSONObject(i) ?: continue
@@ -141,8 +151,8 @@ class PersonCreditsWorker(context: Context, workerParams: WorkerParameters) : Co
             try {
                 val releaseDate = apiDateFormat.parse(releaseDateStr) ?: continue
 
-                // Check if release date is in the future
-                if (releaseDate.after(currentDate)) {
+                // Check if release date is today or in the future
+                if (!releaseDate.before(todayMidnight)) {
                     val mediaCredit = MediaCredit(mediaType, id, title, releaseDateStr)
                     val namesSet = aggregatedCredits.getOrPut(mediaCredit) { mutableSetOf() }
                     namesSet.add(personName)
@@ -159,16 +169,22 @@ class PersonCreditsWorker(context: Context, workerParams: WorkerParameters) : Co
         notificationDbHelper: NotificationDatabaseHelper,
         alarmManager: AlarmManager
     ) {
-        val apiDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val apiDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val currentDate = Date()
+        val todayMidnight = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.time
 
         for ((credit, names) in aggregatedCredits) {
             val combinedPersonName = names.joinToString(",")
             try {
                 val releaseDate = apiDateFormat.parse(credit.releaseDateStr) ?: continue
 
-                // Check if release date is in the future
-                if (releaseDate.after(currentDate)) {
+                // Check if release date is today or in the future
+                if (!releaseDate.before(todayMidnight)) {
                     val cal1Week = Calendar.getInstance()
                     cal1Week.time = releaseDate
                     cal1Week.add(Calendar.DAY_OF_YEAR, -7)
@@ -182,7 +198,7 @@ class PersonCreditsWorker(context: Context, workerParams: WorkerParameters) : Co
                     }
 
                     // Schedule day of release
-                    if (releaseDate.after(currentDate)) {
+                    if (!releaseDate.before(todayMidnight)) {
                         val calDayOf = Calendar.getInstance()
                         calDayOf.time = releaseDate
                   

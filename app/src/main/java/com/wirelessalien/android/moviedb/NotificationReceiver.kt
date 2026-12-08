@@ -32,7 +32,7 @@ class NotificationReceiver : BroadcastReceiver() {
         }
 
         val pendingIntent = PendingIntent.getActivity(
-            context, 0, notificationIntent,
+            context, notificationId, notificationIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -58,7 +58,8 @@ class NotificationReceiver : BroadcastReceiver() {
             notificationManager.notify(notificationId, notification)
         }
 
-        val dbHelper = ScheduledNotificationDatabaseHelper(context)
-        dbHelper.deleteScheduledNotification(notificationKey)
+        ScheduledNotificationDatabaseHelper(context).use { dbHelper ->
+            dbHelper.deleteScheduledNotification(notificationKey)
+        }
     }
 }

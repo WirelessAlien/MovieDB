@@ -195,7 +195,7 @@ object AppDataZipHelper {
                         ) {
                             return@forEach
                         }
-                        if (dirName == "databases" && isAuxiliarySqliteFile(file)) {
+                        if (dirName == "databases" && (isAuxiliarySqliteFile(file) || file.name.startsWith("androidx.work.workdb"))) {
                             return@forEach
                         }
                         val relativePath = file.relativeTo(dataDir).path.replace('\\', '/')
@@ -253,6 +253,7 @@ object AppDataZipHelper {
                         fileName != "webdav_prefs.xml" &&
                         fileName != "billing_prefs.xml" &&
                         fileName != "androidx.work.util.preferences.xml" &&
+                        !(topDir == "databases" && fileName.startsWith("androidx.work.workdb")) &&
                         !(topDir == "databases" && SQLITE_AUX_SUFFIXES.any { fileName.endsWith(it) })
                     ) {
                         targetFile.parentFile?.mkdirs()

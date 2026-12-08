@@ -53,9 +53,7 @@ class ReleaseReminderWorker(context: Context, workerParams: WorkerParameters) : 
         timeZone = TimeZone.getTimeZone("UTC")
     }
 
-    private val dateOnlyFormat2 = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
+    private val dateOnlyFormat2 = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     private fun parseDate(dateStr: String): Date? {
         return try {
@@ -67,15 +65,15 @@ class ReleaseReminderWorker(context: Context, workerParams: WorkerParameters) : 
             }
         } catch (e: Exception) {
             try {
-                // Handle date-only formats: convert to full date format first
-                val fullDateStr = convertToFullDateFormat(dateStr)
-                fullDateStr?.let {
-                    // Parse then convert to local time as above
-                    dateFormat.parse(it)?.let { parsed ->
-                        Calendar.getInstance(TimeZone.getDefault()).apply {
-                            time = parsed
-                        }.time
-                    }
+                // Handle date-only formats in local timezone at 9:00 AM
+                dateOnlyFormat2.parse(dateStr)?.let { parsed ->
+                    Calendar.getInstance(TimeZone.getDefault()).apply {
+                        time = parsed
+                        set(Calendar.HOUR_OF_DAY, 9)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.time
                 }
             } catch (e1: Exception) {
                 null
@@ -109,6 +107,7 @@ class ReleaseReminderWorker(context: Context, workerParams: WorkerParameters) : 
         val episodeDb = EpisodeReminderDatabaseHelper(applicationContext)
         val movieDb = MovieDatabaseHelper(applicationContext)
         val tktDb = TraktDatabaseHelper(applicationContext)
+        try {
 
         val episodeQuery = """
         SELECT * FROM ${EpisodeReminderDatabaseHelper.TABLE_EPISODE_REMINDERS}
@@ -163,6 +162,11 @@ class ReleaseReminderWorker(context: Context, workerParams: WorkerParameters) : 
                     scheduleNotification(cursor, dateStr, notificationKey, "trakt_calendar")
                 }
             }
+        }
+        } finally {
+            episodeDb.close()
+            movieDb.close()
+            tktDb.close()
         }
     }
 

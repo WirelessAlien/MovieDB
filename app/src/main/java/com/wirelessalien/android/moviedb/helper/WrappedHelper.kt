@@ -324,10 +324,10 @@ class WrappedHelper(private val context: Context) {
         if (totalMovies == 0 && totalEpisodes == 0) {
             personaBadge = "The Ghost"
             personaDescription = "You didn't watch anything this year!"
-        } else if (averageRating > 0 && averageRating < 5.5f && ratedCount > (totalMovies + totalEpisodes) * 0.2) {
+        } else if (averageRating > 0 && averageRating < 5.5f && ratedCount > (totalMovies + totalShows) * 0.2) {
             personaBadge = "The Critic"
             personaDescription = "High percentage of low ratings. Tough crowd!"
-        } else if (averageRating >= 8.5f && ratedCount > (totalMovies + totalEpisodes) * 0.2) {
+        } else if (averageRating >= 8.5f && ratedCount > (totalMovies + totalShows) * 0.2) {
             personaBadge = "The Easy Pleaser"
             personaDescription = "You find the good in everything you watch."
         } else if (topGenres.isNotEmpty() && genreCounts[topGenres.first().first] ?: 0 > (totalMovies + totalShows) * 0.5) {
@@ -396,7 +396,8 @@ class WrappedHelper(private val context: Context) {
         val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
         dayOfWeekCounts[dayOfWeek] = dayOfWeekCounts.getOrDefault(dayOfWeek, 0) + 1
         
-        dateCounts[dateStr] = dateCounts.getOrDefault(dateStr, 0) + 1
+        val dayKey = standardFormat.format(dateObj)
+        dateCounts[dayKey] = dateCounts.getOrDefault(dayKey, 0) + 1
     }
 
     private fun getMonthName(month: Int): String {
