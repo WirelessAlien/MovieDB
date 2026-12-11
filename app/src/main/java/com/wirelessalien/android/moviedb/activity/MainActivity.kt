@@ -1608,6 +1608,9 @@ class MainActivity : BaseActivity() {
                 }
             }
             tmdbDialog.dismiss()
+            sendBroadcast(Intent(TraktSyncService.ACTION_SERVICE_COMPLETED).apply {
+                setPackage(packageName)
+            })
         }
     }
 

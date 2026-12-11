@@ -1550,9 +1550,13 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     else movieDataObject.optString("name", movieTitle ?: "")
                     val type = if (isMovie) "movie" else "show"
                     lifecycleScope.launch(Dispatchers.IO) {
-                        val simklDb = SimklDatabaseHelper(context)
-                        simklDb.updateItemStatus(movieId, type, title, status, nowIso)
                         addItemtoTmdb()
+                        SimklDatabaseHelper(context).use { simklDb ->
+                            simklDb.updateItemStatus(movieId, type, title, status, nowIso)
+                            if (!isMovie && status == "completed") {
+                                markAllSimklEpisodesWatched(simklDb, nowIso)
+                            }
+                        }
                     }
                 }
                 runOnUiThread {
@@ -1641,9 +1645,13 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     else movieDataObject.optString("name", movieTitle ?: "")
                     val type = if (isMovie) "movie" else "show"
                     lifecycleScope.launch(Dispatchers.IO) {
-                        val simklDb = SimklDatabaseHelper(context)
-                        simklDb.updateItemStatus(movieId, type, title, "completed", watchedAt)
                         addItemtoTmdb()
+                        SimklDatabaseHelper(context).use { simklDb ->
+                            simklDb.updateItemStatus(movieId, type, title, "completed", watchedAt)
+                            if (!isMovie) {
+                                markAllSimklEpisodesWatched(simklDb, watchedAt)
+                            }
+                        }
                     }
                 }
                 runOnUiThread {
@@ -1657,6 +1665,37 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 }
             }
         })
+    }
+
+    private fun markAllSimklEpisodesWatched(simklDb: SimklDatabaseHelper, watchedAt: String) {
+        val allEpisodes = mutableListOf<Pair<Int, Int>>()
+        val seasonsArray = movieDataObject.optJSONArray("seasons")
+        if (seasonsArray != null && seasonsArray.length() > 0) {
+            for (i in 0 until seasonsArray.length()) {
+                val season = seasonsArray.optJSONObject(i) ?: continue
+                val seasonNumber = season.optInt("season_number", 0)
+                if (seasonNumber <= 0) continue
+                val episodeCount = season.optInt("episode_count", 0)
+                for (ep in 1..episodeCount) {
+                    allEpisodes.add(seasonNumber to ep)
+                }
+            }
+        }
+        if (allEpisodes.isEmpty()) {
+            TmdbDetailsDatabaseHelper(context).use { tmdbDb ->
+                val seasons = tmdbDb.getSeasonsForShow(movieId)
+                for (seasonNumber in seasons) {
+                    if (seasonNumber <= 0) continue
+                    val episodes = tmdbDb.getEpisodesForSeason(movieId, seasonNumber)
+                    for (ep in episodes) {
+                        allEpisodes.add(seasonNumber to ep)
+                    }
+                }
+            }
+        }
+        if (allEpisodes.isNotEmpty()) {
+            simklDb.markAllEpisodesWatched(movieId, allEpisodes, watchedAt)
+        }
     }
 
     private fun showSimklHistoryDialog() {

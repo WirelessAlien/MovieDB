@@ -469,6 +469,74 @@ class SimklDatabaseHelper(context: Context) :
         )
     }
 
+    @Synchronized
+    fun markAllEpisodesWatched(
+        showTmdbId: Int,
+        episodes: List<Pair<Int, Int>>,
+        watchedAt: String?,
+        showSimklId: Int = 0
+    ) {
+        if (showTmdbId <= 0 || episodes.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var resolvedSimklId = showSimklId
+            if (resolvedSimklId <= 0) {
+                db.query(
+                    TABLE_ITEMS,
+                    arrayOf(COL_SIMKL_ID),
+                    "$COL_TMDB = ? AND ($COL_TYPE = 'show' OR $COL_TYPE = 'anime')",
+                    arrayOf(showTmdbId.toString()),
+                    null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        resolvedSimklId = cursor.getInt(cursor.getColumnIndexOrThrow(COL_SIMKL_ID))
+                    }
+                }
+            }
+
+            val groupedBySeason = linkedMapOf<Int, MutableList<Int>>()
+            for ((seasonNumber, episodeNumber) in episodes) {
+                if (seasonNumber <= 0 || episodeNumber <= 0) continue
+                val values = ContentValues().apply {
+                    put(COL_SHOW_SIMKL_ID, resolvedSimklId)
+                    put(COL_SHOW_TMDB_ID, showTmdbId)
+                    put(COL_SEASON_NUMBER, seasonNumber)
+                    put(COL_EPISODE_NUMBER, episodeNumber)
+                    put(COL_WATCHED_AT, watchedAt)
+                }
+                db.insertWithOnConflict(
+                    TABLE_SEASON_EPISODE_WATCHED,
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+                groupedBySeason.getOrPut(seasonNumber) { mutableListOf() }.add(episodeNumber)
+            }
+
+            if (groupedBySeason.isNotEmpty()) {
+                val summary = groupedBySeason.entries.joinToString(",") { (season, eps) ->
+                    "$season{${eps.joinToString(",")}}"
+                }
+                val totalCount = groupedBySeason.values.sumOf { it.size }
+                val updateValues = ContentValues().apply {
+                    put(COL_WATCHED_EPISODES_COUNT, totalCount)
+                    put(COL_TOTAL_EPISODES_COUNT, totalCount)
+                    put(COL_SEASON_EPISODE_SHOW, summary)
+                }
+                db.update(
+                    TABLE_ITEMS,
+                    updateValues,
+                    "$COL_TMDB = ? AND ($COL_TYPE = 'show' OR $COL_TYPE = 'anime')",
+                    arrayOf(showTmdbId.toString())
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun addEpisodeToWatched(
         showSimklId: Int,
         showTmdbId: Int,
