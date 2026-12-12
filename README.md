@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://github.com/WirelessAlien/MovieDb">
-    <img src="https://github.com/WirelessAlien/MovieDB/blob/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="ShowCase Logo" width="100" height="100">
+    <img src="fastlane/metadata/android/en-US/images/icon.png" alt="ShowCase Logo" width="100" height="100">
   </a>
   <h1>ShowCase</h1>
   <p>Explore and organize your personal collection of films and television series with ease.</p>
@@ -39,7 +39,7 @@
 
 ShowCase (formerly Movie DB) is a fully free and open-source Android application designed for enthusiasts to explore, discover, and organize their personal collection of films and television series.
 
-It offers synchronization with your TMDB and Trakt accounts. Once logged in, you can sync your favorites, watchlist, rated movies, and more. It also integrates with a local database to keep track of your shows. You can assign various statuses to each title—such as ‘planned’, ‘watched’, or ‘dropped’—rate them, and note the dates you commenced and concluded each show.
+It offers synchronization with your TMDB, Trakt, and Simkl accounts. Once logged in, you can sync your favorites, watchlist, watch history, ratings, and more. It also integrates with a local database to keep track of your shows. You can assign various statuses to each title—such as ‘planned’, ‘watched’, or ‘dropped’—rate them, and note the dates you commenced and concluded each show.
 
 The app allows you to filter shows based on genre, release dates, and more. Detailed information on each show, including the cast, crew, and recommendations for similar titles, is also available.
 
@@ -48,8 +48,8 @@ The app allows you to filter shows based on genre, release dates, and more. Deta
 ## Key Features
 
 **Sync & Organization:**
--   **TMDB & Trakt Sync:** Seamless synchronization for favorites, watchlist, ratings, and collections
--   **Flexible Sync Providers:** Switch between TMDB, Trakt, or local-only sync modes
+-   **TMDB, Trakt & Simkl Sync:** Seamless synchronization for favorites, watchlist, watch history, ratings, and collections
+-   **Flexible Sync Providers:** Switch between TMDB, Trakt, Simkl, or local-only sync modes
 -   **List Management:** Create and manage public/private lists directly on TMDB
 
 **Track Your Media:**
@@ -86,12 +86,13 @@ The app allows you to filter shows based on genre, release dates, and more. Deta
 
 <table>
   <tr>
-    <td><img src="https://github.com/user-attachments/assets/ab547d5e-a1ca-4b72-a80d-4414cf68b38b" width="130" height="280" /></td>
-    <td><img src="https://github.com/user-attachments/assets/a30a0917-012f-40af-a882-2f1839a40076" width="130" height="280" /></td>
-    <td><img src="https://github.com/user-attachments/assets/79f3a547-e66a-4f5d-bdba-8a1ed807df39" width="130" height="280" /></td>
-    <td><img src="https://github.com/user-attachments/assets/1cafa7af-f725-424a-8ee2-58434d5c95fa" width="130" height="280" /></td>
-    <td><img src="https://github.com/user-attachments/assets/61d0e36c-47d8-4668-a2ea-cdb7a247fee9" width="130" height="280" /></td>
-    <td><img src="https://github.com/user-attachments/assets/6830be73-220b-4b37-9083-5e7de5e07300" width="130" height="280" /></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot_1.png" width="130" /></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot_2.png" width="130" /></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot_3.png" width="130" /></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot_4.png" width="130" /></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot_5.png" width="130" /></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot_6.png" width="130" /></td>
+    <td><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Screenshot_7.png" width="130" /></td>
   </tr>
 </table>
 
@@ -113,7 +114,7 @@ You can download and install ShowCase from the following sources:
 > [!IMPORTANT]
 > The **ShowCase +** version includes a feature for backing up your local database to Google Drive. This version is available from the [GitHub Releases](https://github.com/WirelessAlien/MovieDB/releases/latest), [Google Play](https://play.google.com/store/apps/details?id=com.wirelessalien.android.moviedb.full) and is not available on F-Droid due to its inclusion of proprietary Google services.  
 >
-> The **Google Play** version is the same "ShowCase +", which is available on GitHub Release — purchasing it on Play Store is simply an additional way to **support the developer**.  
+> The **Google Play** version is the same "ShowCase +", which is available on GitHub Release.  
 >
 > Learn more about the different app versions on the [project wiki](https://github.com/WirelessAlien/MovieDB/wiki/App-Version).
 
