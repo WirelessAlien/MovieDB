@@ -149,38 +149,51 @@ class ListBottomSheetFragmentTkt(
     }
 
     private fun traktSync(endpoint: String) {
-        val traktApiService = TraktSync(tktaccessToken!!, requireContext())
+        val token = tktaccessToken
+        val ctx = context ?: return
+        if (token.isNullOrEmpty()) {
+            Toast.makeText(ctx, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val traktApiService = TraktSync(token, ctx)
         val jsonBody = listObject ?: JSONObject()
         traktApiService.post(endpoint, jsonBody, object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Handler(Looper.getMainLooper()).post {
-                    Toast.makeText(context, getString(R.string.failed_to_sync, endpoint), Toast.LENGTH_SHORT).show()
+                    if (isAdded) {
+                        Toast.makeText(context ?: return@post, getString(R.string.failed_to_sync, endpoint), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
 
             override fun onResponse(call: Call, response: Response) {
-                val responseBodyString = response.body?.string()
+                response.use {
+                    val responseBodyString = it.body?.string()
+                    val isSuccessful = it.isSuccessful
+                    val msg = it.message
 
-                Handler(Looper.getMainLooper()).post {
-                    if (response.isSuccessful) {
-                        if (!responseBodyString.isNullOrEmpty()) {
-                            try {
-                                val responseObject = JSONObject(responseBodyString)
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    saveListToDatabase(responseObject)
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(context, getString(R.string.success), Toast.LENGTH_SHORT).show()
-                                        listCreatedListener?.onListCreated()
-                                        dismiss()
+                    Handler(Looper.getMainLooper()).post {
+                        if (!isAdded) return@post
+                        if (isSuccessful) {
+                            if (!responseBodyString.isNullOrEmpty()) {
+                                try {
+                                    val responseObject = JSONObject(responseBodyString)
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        saveListToDatabase(responseObject)
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(context, getString(R.string.success), Toast.LENGTH_SHORT).show()
+                                            listCreatedListener?.onListCreated()
+                                            dismiss()
+                                        }
                                     }
+                                } catch (e: Exception) {
+                                    Log.e("ListTktBottomSheetFragment", "onResponse: ", e)
+                                    e.printStackTrace()
                                 }
-                            } catch (e: Exception) {
-                                Log.e("ListTktBottomSheetFragment", "onResponse: ", e)
-                                e.printStackTrace()
                             }
+                        } else {
+                            Toast.makeText(context ?: return@post, msg, Toast.LENGTH_SHORT).show()
                         }
-                    } else {
-                        Toast.makeText(context, response.message, Toast.LENGTH_SHORT).show()
                     }
                 }
             }

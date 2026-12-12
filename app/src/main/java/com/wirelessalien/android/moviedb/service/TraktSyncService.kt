@@ -37,6 +37,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+import java.util.concurrent.atomic.AtomicBoolean
+
 class TraktSyncService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.IO)
     private var getTraktSyncData: GetTraktSyncData? = null
@@ -49,8 +51,12 @@ class TraktSyncService : Service() {
         const val EXTRA_ACCESS_TOKEN = "access_token"
         const val EXTRA_CLIENT_ID = "client_id"
         const val EXTRA_TMDB_API_KEY = "tmdb_api_key"
+        const val ACTION_SERVICE_STARTED = "com.wirelessalien.android.moviedb.TRAKT_SERVICE_STARTED"
         const val ACTION_SERVICE_COMPLETED = "SERVICE_COMPLETED"
 
+        private val syncingFlag = AtomicBoolean(false)
+
+        fun isSyncing(): Boolean = syncingFlag.get()
     }
 
     override fun onCreate() {
@@ -93,22 +99,38 @@ class TraktSyncService : Service() {
 
         startForeground(NOTIFICATION_ID, initialNotification)
 
+        if (!syncingFlag.compareAndSet(false, true)) {
+            return
+        }
+
+        sendBroadcast(Intent(ACTION_SERVICE_STARTED).apply {
+            setPackage(packageName)
+        })
+
         getTraktSyncData = GetTraktSyncData(this, accessToken, clientId)
 
         serviceScope.launch {
-            updateNotification(getString(R.string.fetching_trakt_data))
-            getTraktSyncData?.fetchData()
+            try {
+                updateNotification(getString(R.string.fetching_trakt_data))
+                getTraktSyncData?.fetchData()
 
-            updateNotification(getString(R.string.fetching_tmdb_data1))
-            val tmdbDetails = GetTmdbDetails(this@TraktSyncService, tmdbApiKey ?: "")
-            tmdbDetails.fetchAndSaveTmdbDetails { progressData, _ ->
-                updateNotification(progressData)
+                updateNotification(getString(R.string.fetching_tmdb_data1))
+                val tmdbDetails = GetTmdbDetails(this@TraktSyncService, tmdbApiKey ?: "")
+                tmdbDetails.fetchAndSaveTmdbDetails { progressData, _ ->
+                    updateNotification(progressData)
+                }
+
+                updateNotification(getString(R.string.sync_completed))
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                syncingFlag.set(false)
+                val intent = Intent(ACTION_SERVICE_COMPLETED).apply {
+                    setPackage(packageName)
+                }
+                sendBroadcast(intent)
+                stopSelf()
             }
-
-            updateNotification(getString(R.string.sync_completed))
-            val intent = Intent(ACTION_SERVICE_COMPLETED)
-            sendBroadcast(intent)
-            stopSelf()
         }
     }
 

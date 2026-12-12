@@ -47,10 +47,15 @@ import com.wirelessalien.android.moviedb.databinding.ActivityTvSeasonDetailsBind
 import com.wirelessalien.android.moviedb.databinding.FragmentTvSeasonDetailsBinding
 import com.wirelessalien.android.moviedb.helper.EpisodeReminderDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
+import com.wirelessalien.android.moviedb.helper.SimklDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.TraktDatabaseHelper
+import com.wirelessalien.android.moviedb.simkl.SimklSync
 import com.wirelessalien.android.moviedb.tmdb.TVSeasonDetails
 import com.wirelessalien.android.moviedb.trakt.TraktSync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
@@ -95,7 +100,9 @@ class SeasonDetailsFragment : Fragment() {
     private var currentTabNumber = 1
     private lateinit var tmdbObject: JSONObject
     private var tktaccessToken: String? = null
+    private var simklAccessToken: String? = null
     private var isInWatched: Boolean = false
+    private var isInSimklWatched: Boolean = false
     private lateinit var sharedPreferences: SharedPreferences
     private lateinit var pageChangeCallback: ViewPager2.OnPageChangeCallback
     private lateinit var dbHelper: EpisodeReminderDatabaseHelper
@@ -111,9 +118,13 @@ class SeasonDetailsFragment : Fragment() {
         val tmdbObjectString = requireArguments().getString(ARG_TMDB_OBJECT)
         tmdbObject = JSONObject(tmdbObjectString ?: "{}")
 
-        val dbHelper = TraktDatabaseHelper(requireContext())
+        val traktDbHelper = TraktDatabaseHelper(requireContext())
+        isInWatched = traktDbHelper.isSasonInWatched(tvShowId, seasonNumber)
+        traktDbHelper.close()
 
-        isInWatched = dbHelper.isSasonInWatched(tvShowId, seasonNumber)
+        SimklDatabaseHelper(requireContext()).use { simklDbHelper ->
+            isInSimklWatched = simklDbHelper.isSeasonInWatched(tvShowId, seasonNumber)
+        }
     }
 
     override fun onCreateView(
@@ -124,6 +135,7 @@ class SeasonDetailsFragment : Fragment() {
         activityBinding = (activity as TVSeasonDetailsActivity).getBinding()
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(requireContext())
         tktaccessToken = sharedPreferences.getString("trakt_access_token", null)
+        simklAccessToken = sharedPreferences.getString("simkl_access_token", null)
         return binding.root
     }
 
@@ -136,6 +148,12 @@ class SeasonDetailsFragment : Fragment() {
                 super.onPageSelected(position)
                 currentTabNumber = position
                 seasonNumber = if (currentTabNumber == 0) 0 else currentTabNumber
+                SimklDatabaseHelper(requireContext()).use {
+                    isInSimklWatched = it.isSeasonInWatched(tvShowId, seasonNumber)
+                }
+                TraktDatabaseHelper(requireContext()).use {
+                    isInWatched = it.isSasonInWatched(tvShowId, seasonNumber)
+                }
                 loadSeasonDetails()
                 if (isAdded) {
                     requireActivity().invalidateOptionsMenu()
@@ -163,41 +181,12 @@ class SeasonDetailsFragment : Fragment() {
             override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
                 menuInflater.inflate(R.menu.notification_menu, menu)
                 dbHelper = EpisodeReminderDatabaseHelper(requireContext())
-//                val notificationItem = menu.findItem(R.id.action_notification)
-//                val tvShowId = requireArguments().getInt(ARG_TV_SHOW_ID)
-//                if (isShowInDatabase(tvShowId)) {
-//                    notificationItem.setIcon(R.drawable.ic_notifications_active)
-//                } else {
-//                    notificationItem.setIcon(R.drawable.ic_notification_add)
-//                }
-//                val adapter = binding.episodeRecyclerView.adapter as EpisodeAdapter?
-//                if (adapter != null) {
-//                    val episodes = adapter.episodes
-//                    if (episodes.isNotEmpty()) {
-//                        val latestEpisode = Collections.max(
-//                            episodes,
-//                            Comparator.comparingInt { obj: Episode -> obj.episodeNumber })
-//
-//                        // Parse the air date of the latest episode
-//                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-//                        try {
-//                            val latestEpisodeDate = sdf.parse(latestEpisode.airDate)
-//                            val currentDate = Date()
-//
-//                            // If the air date of the latest episode is older than the current date, disable the notification action
-//                            if (latestEpisodeDate != null && latestEpisodeDate.before(currentDate)) {
-//                                notificationItem.isEnabled = false
-//                            }
-//                        } catch (e: ParseException) {
-//                            e.printStackTrace()
-//                        }
-//                    }
-//                }
             }
 
             override fun onPrepareMenu(menu: Menu) {
                 val watchedItem = menu.findItem(R.id.action_watched)
                 val watchedItemTkt = menu.findItem(R.id.action_watched_tkt)
+                val watchedItemSimkl = menu.findItem(R.id.action_watched_simkl)
                 val adapter = binding.episodeRecyclerView.adapter as EpisodeAdapter?
                 if (adapter != null) {
                     val episodes = adapter.episodes
@@ -223,6 +212,12 @@ class SeasonDetailsFragment : Fragment() {
                 } else {
                     watchedItemTkt.title = getString(R.string.mark_as_watched_t)
                 }
+
+                if (isInSimklWatched) {
+                    watchedItemSimkl?.title = getString(R.string.mark_as_un_watched_s)
+                } else {
+                    watchedItemSimkl?.title = getString(R.string.mark_as_watched_s)
+                }
             }
 
             override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
@@ -230,6 +225,12 @@ class SeasonDetailsFragment : Fragment() {
                     R.id.action_watched_tkt -> {
                         val adapter = binding.episodeRecyclerView.adapter as EpisodeAdapter?
                         if (adapter != null) {
+                            val token = tktaccessToken
+                            val ctx = context
+                            if (token.isNullOrEmpty() || ctx == null) {
+                                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                                return true
+                            }
                             val episodes = adapter.episodes
                             val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ENGLISH)
                             sdf.timeZone = TimeZone.getTimeZone("UTC")
@@ -242,13 +243,11 @@ class SeasonDetailsFragment : Fragment() {
                                 })
                             }
 
-                            // Create show IDs object
                             val idsObject = JSONObject().apply {
                                 put("trakt", traktId)
                                 put("tmdb", tvShowId)
                             }
 
-                            // Create the complete shows object structure
                             val showsObject = JSONObject().apply {
                                 put("shows", JSONArray().put(JSONObject().apply {
                                     put("ids", idsObject)
@@ -256,9 +255,7 @@ class SeasonDetailsFragment : Fragment() {
                                 }))
                             }
 
-                            // Initialize TraktSync and make the API call
-                            val traktApiService = TraktSync(tktaccessToken!!, requireContext())
-
+                            val traktApiService = TraktSync(token, ctx)
                             val endPoint = if (isInWatched) "sync/history/remove" else "sync/history"
                             traktApiService.post(endPoint, showsObject, object : Callback {
                                 override fun onFailure(call: Call, e: IOException) {
@@ -268,30 +265,42 @@ class SeasonDetailsFragment : Fragment() {
                                 }
 
                                 override fun onResponse(call: Call, response: Response) {
-                                    activity?.runOnUiThread {
-                                        if (response.isSuccessful) {
-                                            val dbHelper = TraktDatabaseHelper(requireContext())
-
-                                            when(isInWatched) {
-                                                true -> {
-                                                    episodes.forEach { episode ->
-                                                        dbHelper.removeEpisodeFromHistory(tvShowId, seasonNumber, episode.episodeNumber)
-                                                        dbHelper.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
-                                                        Toast.makeText(context, R.string.episodes_added, Toast.LENGTH_SHORT).show()
+                                    response.use { res ->
+                                        val wasSuccessful = res.isSuccessful
+                                        val responseMsg = res.message
+                                        val appContext = context?.applicationContext
+                                        if (wasSuccessful && appContext != null) {
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                TraktDatabaseHelper(appContext).use { dbHelper ->
+                                                    when (isInWatched) {
+                                                        true -> {
+                                                            episodes.forEach { episode ->
+                                                                dbHelper.removeEpisodeFromHistory(tvShowId, seasonNumber, episode.episodeNumber)
+                                                                dbHelper.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
+                                                            }
+                                                            isInWatched = false
+                                                        }
+                                                        false -> {
+                                                            episodes.forEach { episode ->
+                                                                dbHelper.addEpisodeToHistory(tvShowName, traktId, tvShowId, "episode", seasonNumber, episode.episodeNumber, currentDateTime)
+                                                                dbHelper.addEpisodeToWatched(traktId, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                                                            }
+                                                            dbHelper.addEpisodeToWatchedTable(tvShowId, traktId, "show", tvShowName, currentDateTime)
+                                                            isInWatched = true
+                                                        }
                                                     }
                                                 }
-                                                false -> {
-                                                    episodes.forEach { episode ->
-                                                        dbHelper.addEpisodeToHistory(tvShowName, traktId, tvShowId, "episode", seasonNumber, episode.episodeNumber, currentDateTime)
-                                                        dbHelper.addEpisodeToWatched(traktId, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
-                                                    }
-                                                    dbHelper.addEpisodeToWatchedTable(tvShowId, traktId, "show", tvShowName, currentDateTime)
-                                                    Toast.makeText(context, R.string.episodes_removed, Toast.LENGTH_SHORT).show()
+                                                withContext(Dispatchers.Main) {
+                                                    if (!isAdded) return@withContext
+                                                    Toast.makeText(context, if (!isInWatched) R.string.episodes_removed else R.string.episodes_added, Toast.LENGTH_SHORT).show()
+                                                    adapter.notifyDataSetChanged()
+                                                    requireActivity().invalidateOptionsMenu()
                                                 }
                                             }
-
                                         } else {
-                                            Toast.makeText(context, response.message, Toast.LENGTH_SHORT).show()
+                                            activity?.runOnUiThread {
+                                                Toast.makeText(context, responseMsg, Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     }
                                 }
@@ -301,50 +310,103 @@ class SeasonDetailsFragment : Fragment() {
                             false
                         }
                     }
-//                    R.id.action_notification -> {
-//                        dbHelper = EpisodeReminderDatabaseHelper(requireContext())
-//                        if (isShowInDatabase(requireArguments().getInt(ARG_TV_SHOW_ID))) {
-//                            val tvShowId = requireArguments().getInt(ARG_TV_SHOW_ID)
-//                            val showName = dbHelper.getShowNameById(tvShowId)
-//                            dbHelper.deleteData(tvShowId)
-//                            val message = getString(R.string.removed_from_reminder, showName)
-//                            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
-//                            menuItem.setIcon(R.drawable.ic_notification_add)
-//                            true
-//                        } else {
-//                            val db = dbHelper.writableDatabase
-//                            val adapter = binding.episodeRecyclerView.adapter as EpisodeAdapter?
-//                            if (adapter != null) {
-//                                for (episode in adapter.episodes) {
-//                                    val values = ContentValues()
-//                                    val tvShowId = requireArguments().getInt(ARG_TV_SHOW_ID)
-//                                    values.put(EpisodeReminderDatabaseHelper.COLUMN_MOVIE_ID, tvShowId)
-//                                    val tvShowName = requireArguments().getString(ARG_TV_SHOW_NAME)
-//                                    values.put(EpisodeReminderDatabaseHelper.COLUMN_TV_SHOW_NAME, tvShowName)
-//                                    values.put(EpisodeReminderDatabaseHelper.COLUMN_NAME, episode.name)
-//                                    values.put(EpisodeReminderDatabaseHelper.COLUMN_DATE, episode.airDate)
-//                                    values.put(EpisodeReminderDatabaseHelper.COLUMN_EPISODE_NUMBER, episode.episodeNumber)
-//                                    val newRowId = db.insert(
-//                                        EpisodeReminderDatabaseHelper.TABLE_EPISODE_REMINDERS, null, values)
-//                                    if (newRowId == -1L) {
-//                                        val message = getString(R.string.error_reminder_episode, tvShowName)
-//                                        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
-//                                        return true
-//                                    }
-//                                }
-//                                val message = getString(
-//                                    R.string.get_notified_for_episode, requireArguments().getString(
-//                                        ARG_TV_SHOW_NAME
-//                                    )
-//                                )
-//                                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
-//                                menuItem.setIcon(R.drawable.ic_notifications_active)
-//                                true
-//                            } else {
-//                                false
-//                            }
-//                        }
-//                    }
+
+                    R.id.action_watched_simkl -> {
+                        val adapter = binding.episodeRecyclerView.adapter as EpisodeAdapter?
+                        if (adapter != null) {
+                            val token = simklAccessToken
+                            val ctx = context
+                            if (token.isNullOrEmpty() || ctx == null) {
+                                Toast.makeText(context, R.string.simkl_login_required_1, Toast.LENGTH_SHORT).show()
+                                return true
+                            }
+                            val episodes = adapter.episodes
+                            val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ENGLISH)
+                            sdf.timeZone = TimeZone.getTimeZone("UTC")
+                            val currentDateTime = sdf.format(Date())
+
+                            val episodesArray = JSONArray()
+                            episodes.forEach { episode ->
+                                episodesArray.put(JSONObject().apply {
+                                    put("number", episode.episodeNumber)
+                                    if (!isInSimklWatched) {
+                                        put("watched_at", currentDateTime)
+                                    }
+                                })
+                            }
+
+                            val seasonObj = JSONObject().apply {
+                                put("number", seasonNumber)
+                                put("episodes", episodesArray)
+                            }
+
+                            val showsObject = JSONObject().apply {
+                                put("shows", JSONArray().put(JSONObject().apply {
+                                    if (!isInSimklWatched && tvShowName.isNotEmpty()) {
+                                        put("title", tvShowName)
+                                    }
+                                    put("ids", JSONObject().apply { put("tmdb", tvShowId) })
+                                    put("seasons", JSONArray().put(seasonObj))
+                                }))
+                            }
+
+                            val wasWatched = isInSimklWatched
+                            val simklSync = SimklSync(simklAccessToken!!, requireContext())
+                            val endPoint = if (wasWatched) "sync/history/remove" else "sync/history"
+                            simklSync.post(endPoint, showsObject, object : Callback {
+                                override fun onFailure(call: Call, e: IOException) {
+                                    activity?.runOnUiThread {
+                                        Toast.makeText(context, getString(R.string.failed_to_sync, "history"), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+
+                                override fun onResponse(call: Call, response: Response) {
+                                    val isSuccess = response.isSuccessful
+                                    val msg = response.message
+                                    response.close()
+                                    if (isSuccess) {
+                                        CoroutineScope(Dispatchers.IO).launch {
+                                            val appCtx = context?.applicationContext ?: return@launch
+                                            SimklDatabaseHelper(appCtx).use { simklDb ->
+                                                if (wasWatched) {
+                                                    simklDb.removeSeasonFromWatched(tvShowId, seasonNumber)
+                                                } else {
+                                                    episodes.forEach { episode ->
+                                                        simklDb.addEpisodeToWatched(
+                                                            0,
+                                                            tvShowId,
+                                                            seasonNumber,
+                                                            episode.episodeNumber,
+                                                            currentDateTime
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            withContext(Dispatchers.Main) {
+                                                if (!isAdded) return@withContext
+                                                isInSimklWatched = !wasWatched
+                                                adapter.refreshSimklWatchedState()
+                                                requireActivity().invalidateOptionsMenu()
+                                                Toast.makeText(
+                                                    context,
+                                                    if (wasWatched) R.string.episodes_removed else R.string.episodes_added,
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    } else {
+                                        activity?.runOnUiThread {
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            })
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
                     R.id.action_watched -> {
                         val adapter = binding.episodeRecyclerView.adapter as EpisodeAdapter?
                         val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
@@ -368,13 +430,13 @@ class SeasonDetailsFragment : Fragment() {
                                         db.addEpisodeNumber(tvShowId, sNum, listOf(episode.episodeNumber), currentDate)
                                     }
                                 }
-                                Toast.makeText(requireContext(), R.string.episodes_removed, Toast.LENGTH_SHORT).show()
+                                Toast.makeText(requireContext(), R.string.episodes_added, Toast.LENGTH_SHORT).show()
                             } else {
                                 for (episode in episodes) {
                                     val sNum = if (isGroup) episode.seasonNumber else currentTabNumber
                                     db.removeEpisodeNumber(tvShowId, sNum, listOf(episode.episodeNumber))
                                 }
-                                Toast.makeText(requireContext(), R.string.episodes_added, Toast.LENGTH_SHORT).show()
+                                Toast.makeText(requireContext(), R.string.episodes_removed, Toast.LENGTH_SHORT).show()
                             }
                             adapter.updateEpisodes(episodes)
                             adapter.notifyDataSetChanged()
@@ -397,10 +459,10 @@ class SeasonDetailsFragment : Fragment() {
 
             try {
                 val isGroup = arguments?.getBoolean("isGroup", false) ?: false
-                
+
                 if (isGroup) {
                     val groupEpisodesJson = arguments?.getString("groupEpisodesJson", "[]") ?: "[]"
-                    val episodesArray = org.json.JSONArray(groupEpisodesJson)
+                    val episodesArray = JSONArray(groupEpisodesJson)
                     val episodes = mutableListOf<com.wirelessalien.android.moviedb.data.Episode>()
                     for (i in 0 until episodesArray.length()) {
                         val epObj = episodesArray.optJSONObject(i)
@@ -420,8 +482,8 @@ class SeasonDetailsFragment : Fragment() {
                             )
                         }
                     }
-                    
-                    val adapter = com.wirelessalien.android.moviedb.adapter.EpisodeAdapter(
+
+                    val adapter = EpisodeAdapter(
                         requireContext(),
                         episodes,
                         seasonNumber,
@@ -430,12 +492,12 @@ class SeasonDetailsFragment : Fragment() {
                         traktId,
                         tmdbObject
                     )
-                    binding.episodeRecyclerView.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(requireContext())
+                    binding.episodeRecyclerView.layoutManager = LinearLayoutManager(requireContext())
                     binding.episodeRecyclerView.adapter = adapter
-                    binding.episodeRecyclerView.visibility = android.view.View.VISIBLE
-                    binding.defaultMessage.root.visibility = android.view.View.GONE
+                    binding.episodeRecyclerView.visibility = View.VISIBLE
+                    binding.defaultMessage.root.visibility = View.GONE
                 } else {
-                    val tvSeasonDetails = com.wirelessalien.android.moviedb.tmdb.TVSeasonDetails(tvShowId, seasonNumber, requireContext())
+                    val tvSeasonDetails = TVSeasonDetails(tvShowId, seasonNumber, requireContext())
                     val seasonDetails = tvSeasonDetails.fetchSeasonDetails()
 
                     if (seasonDetails != null) {
@@ -476,18 +538,4 @@ class SeasonDetailsFragment : Fragment() {
         super.onDestroy()
         activityBinding.viewPager.unregisterOnPageChangeCallback(pageChangeCallback)
     }
-
-//    private fun isShowInDatabase(tvShowId: Int): Boolean {
-//        val db = dbHelper.readableDatabase
-//        val selection = EpisodeReminderDatabaseHelper.COLUMN_MOVIE_ID + " = ?"
-//        val selectionArgs = arrayOf(tvShowId.toString())
-//        val cursor = db.query(
-//            EpisodeReminderDatabaseHelper.TABLE_EPISODE_REMINDERS,
-//            null, selection, selectionArgs, null, null, null
-//        )
-//        val exists = cursor.count > 0
-//        cursor.close()
-//        return exists
-//    }
-
 }

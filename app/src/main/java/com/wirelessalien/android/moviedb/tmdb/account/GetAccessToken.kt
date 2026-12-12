@@ -66,27 +66,28 @@ class GetAccessToken(
                     .addHeader("content-type", "application/json")
                     .addHeader("authorization", "Bearer $apiKey")
                     .build()
-                val sessionResponse = client.newCall(sessionRequest).execute()
-                val sessionResponseBody = sessionResponse.body!!.string()
-                if (sessionResponse.isSuccessful) {
-                    handler?.post {
-                        Toast.makeText(
-                            context,
-                            R.string.login_successful,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                } else {
-                    handler?.post {
-                        Toast.makeText(context, R.string.login_failed, Toast.LENGTH_SHORT).show()
+                client.newCall(sessionRequest).execute().use { sessionResponse ->
+                    val sessionResponseBody = sessionResponse.body?.string()
+                    if (sessionResponse.isSuccessful && !sessionResponseBody.isNullOrEmpty()) {
+                        handler?.post {
+                            Toast.makeText(
+                                context,
+                                R.string.login_successful,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        val sessionResponseObject = JSONObject(sessionResponseBody)
+                        val accessToken = sessionResponseObject.getString("access_token")
+                        val accountId = sessionResponseObject.getString("account_id")
+                        preferences.edit().putString("access_token", accessToken).apply()
+                        preferences.edit().putString("account_id", accountId).apply()
+                        listener?.onTokenReceived(accessToken)
+                    } else {
+                        handler?.post {
+                            Toast.makeText(context, R.string.login_failed, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
-                val sessionResponseObject = JSONObject(sessionResponseBody)
-                val accessToken = sessionResponseObject.getString("access_token")
-                val accountId = sessionResponseObject.getString("account_id")
-                preferences.edit().putString("access_token", accessToken).apply()
-                preferences.edit().putString("account_id", accountId).apply()
-                listener?.onTokenReceived(accessToken)
             } catch (e: Exception) {
                 e.printStackTrace()
             }

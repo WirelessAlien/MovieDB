@@ -219,7 +219,7 @@ class TraktEpisodeBottomSheetFragment : BottomSheetDialogFragment(), EpisodeTrak
         // This is called when an item in the adapter is toggled.
         // We need to update the main button if the selected episode is the one that was changed.
         if (binding.chipEpS.text == "S${seasonNumber}:E${episodeNumber}") {
-            updateWatchedIcon(!isWatched) // !isWatched is the new state
+            updateWatchedIcon(isWatched)
         }
     }
 

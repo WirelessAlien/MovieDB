@@ -53,11 +53,12 @@ class TVSeasonDetails(
 
             var jsonResponse = fetchSeasonDetailsFromNetwork(urlWithLanguage)
 
-            if (jsonResponse?.getString("overview").isNullOrEmpty()) {
+            if (jsonResponse?.optString("overview").isNullOrEmpty()) {
                 jsonResponse = fetchSeasonDetailsFromNetwork(baseUrl)
             }
 
-            if (jsonResponse == null || jsonResponse.getJSONArray("episodes").length() == 0) {
+            val episodesArray = jsonResponse?.optJSONArray("episodes")
+            if (jsonResponse == null || episodesArray == null || episodesArray.length() == 0) {
                 return@coroutineScope null
             }
 

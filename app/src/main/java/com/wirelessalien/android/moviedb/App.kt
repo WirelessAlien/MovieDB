@@ -84,11 +84,12 @@ class App : Application() {
                 .build()
 
             try {
-                val response = client.newCall(request).execute()
-                if (response.isSuccessful) {
-                    response.body.string()
-                } else {
-                    null
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        response.body.string()
+                    } else {
+                        null
+                    }
                 }
             } catch (e: IOException) {
                 e.printStackTrace()

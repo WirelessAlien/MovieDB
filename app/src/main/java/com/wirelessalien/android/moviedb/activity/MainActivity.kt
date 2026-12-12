@@ -92,13 +92,16 @@ import com.wirelessalien.android.moviedb.databinding.DialogProgressIndicatorBind
 import com.wirelessalien.android.moviedb.databinding.DialogRefreshOptionsBinding
 import com.wirelessalien.android.moviedb.fragment.AboutBottomSheet
 import com.wirelessalien.android.moviedb.fragment.AccountDataFragment
+import com.wirelessalien.android.moviedb.fragment.AccountDataFragmentSimkl
 import com.wirelessalien.android.moviedb.fragment.AccountDataFragmentTkt
 import com.wirelessalien.android.moviedb.fragment.BaseFragment
 import com.wirelessalien.android.moviedb.fragment.HomeFragment
 import com.wirelessalien.android.moviedb.fragment.ListFragment
 import com.wirelessalien.android.moviedb.fragment.ListFragment.Companion.newSavedInstance
 import com.wirelessalien.android.moviedb.fragment.LoginFragment
+import com.wirelessalien.android.moviedb.fragment.LoginFragmentSimkl
 import com.wirelessalien.android.moviedb.fragment.LoginFragmentTkt
+import com.wirelessalien.android.moviedb.fragment.PersonFragment
 import com.wirelessalien.android.moviedb.fragment.ShowFragment
 import com.wirelessalien.android.moviedb.fragment.ShowFragment.Companion.newInstance
 import com.wirelessalien.android.moviedb.fragment.SyncProviderBottomSheet
@@ -116,7 +119,10 @@ import java.util.concurrent.TimeUnit
 import com.wirelessalien.android.moviedb.fragment.BillingBottomSheetFragment
 import com.wirelessalien.android.moviedb.pagingSource.MultiSearchPagingSource
 import com.wirelessalien.android.moviedb.pagingSource.SearchPagingSource
+import com.wirelessalien.android.moviedb.service.SimklSyncService
 import com.wirelessalien.android.moviedb.service.TraktSyncService
+import com.wirelessalien.android.moviedb.simkl.GetAccountDetailsSimkl
+import com.wirelessalien.android.moviedb.work.SimklTokenRefreshWorker
 import com.wirelessalien.android.moviedb.tmdb.GetTmdbDetails
 import com.wirelessalien.android.moviedb.tmdb.account.FetchList
 import com.wirelessalien.android.moviedb.tmdb.account.GetAccessToken
@@ -135,6 +141,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -151,7 +158,7 @@ class MainActivity : BaseActivity() {
     private lateinit var apiReadAccessToken: String
     private lateinit var tmdbApiKey: String
     private var clientId: String? = null
-    private var clientSecret: String? = null
+    private var simklClientId: String? = null
     private lateinit var context: Context
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefListener: OnSharedPreferenceChangeListener
@@ -161,6 +168,9 @@ class MainActivity : BaseActivity() {
     private var keywordSearchJob: Job? = null
     private var keywordLoadStateListener: ((androidx.paging.CombinedLoadStates) -> Unit)? = null
     private lateinit var keywordAdapter: com.wirelessalien.android.moviedb.adapter.KeywordAdapter
+    private var personSearchJob: Job? = null
+    private var personLoadStateListener: ((androidx.paging.CombinedLoadStates) -> Unit)? = null
+    private lateinit var personAdapter: com.wirelessalien.android.moviedb.adapter.PersonPagingAdapter
     private lateinit var mShowLinearLayoutManager: LinearLayoutManager
     private lateinit var mShowGenreList: HashMap<String, String?>
     private lateinit var mDatabaseHelper: MovieDatabaseHelper
@@ -244,7 +254,7 @@ class MainActivity : BaseActivity() {
         apiReadAccessToken = ConfigHelper.getConfigValue(this, "api_read_access_token")?: ""
         tmdbApiKey = ConfigHelper.getConfigValue(this, "api_key")?: ""
         clientId = ConfigHelper.getConfigValue(this, "client_id")
-        clientSecret = ConfigHelper.getConfigValue(this, "client_secret")
+        simklClientId = ConfigHelper.getConfigValue(this, "simkl_client_id")
         binding.bottomNavigation.setOnItemSelectedListener { item: MenuItem ->
             val itemId = item.itemId
             var selectedFragment: Fragment? = null
@@ -261,11 +271,17 @@ class MainActivity : BaseActivity() {
                 R.id.nav_saved -> {
                     selectedFragment = newSavedInstance()
                 }
+                R.id.nav_people -> {
+                    selectedFragment = PersonFragment()
+                }
                 R.id.nav_account -> {
                     selectedFragment = AccountDataFragment()
                 }
                 R.id.nav_account_tkt -> {
                     selectedFragment = AccountDataFragmentTkt()
+                }
+                R.id.nav_account_simkl -> {
+                    selectedFragment = AccountDataFragmentSimkl()
                 }
             }
             if (selectedFragment != null) {
@@ -287,17 +303,23 @@ class MainActivity : BaseActivity() {
             !preferences.getBoolean(HIDE_SERIES_PREFERENCE, false)
         menu.findItem(R.id.nav_saved).isVisible =
             !preferences.getBoolean(HIDE_SAVED_PREFERENCE, false)
+        menu.findItem(R.id.nav_people).isVisible =
+            !preferences.getBoolean(HIDE_PEOPLE_PREFERENCE, true)
         menu.findItem(R.id.nav_account).isVisible =
-            !preferences.getBoolean(HIDE_ACCOUNT_PREFERENCE, false)
+            !preferences.getBoolean(HIDE_ACCOUNT_PREFERENCE, true)
         menu.findItem(R.id.nav_account_tkt).isVisible =
-            !preferences.getBoolean(HIDE_ACCOUNT_TKT_PREFERENCE, false)
+            !preferences.getBoolean(HIDE_ACCOUNT_TKT_PREFERENCE, true)
+        menu.findItem(R.id.nav_account_simkl).isVisible =
+            !preferences.getBoolean(HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
 
         val anyItemVisible = menu.findItem(R.id.nav_home).isVisible ||
                 menu.findItem(R.id.nav_movie).isVisible ||
                 menu.findItem(R.id.nav_series).isVisible ||
                 menu.findItem(R.id.nav_saved).isVisible ||
+                menu.findItem(R.id.nav_people).isVisible ||
                 menu.findItem(R.id.nav_account).isVisible ||
-                menu.findItem(R.id.nav_account_tkt).isVisible
+                menu.findItem(R.id.nav_account_tkt).isVisible ||
+                menu.findItem(R.id.nav_account_simkl).isVisible
         binding.bottomNavigation.visibility = if (anyItemVisible) View.VISIBLE else View.GONE
 
         if (savedInstanceState == null) {
@@ -316,6 +338,10 @@ class MainActivity : BaseActivity() {
                     initialItemId = R.id.nav_saved
                     newSavedInstance()
                 }
+                menu.findItem(R.id.nav_people).isVisible -> {
+                    initialItemId = R.id.nav_people
+                    PersonFragment()
+                }
                 menu.findItem(R.id.nav_account).isVisible -> {
                     initialItemId = R.id.nav_account
                     AccountDataFragment()
@@ -323,6 +349,10 @@ class MainActivity : BaseActivity() {
                 menu.findItem(R.id.nav_account_tkt).isVisible -> {
                     initialItemId = R.id.nav_account_tkt
                     AccountDataFragmentTkt()
+                }
+                menu.findItem(R.id.nav_account_simkl).isVisible -> {
+                    initialItemId = R.id.nav_account_simkl
+                    AccountDataFragmentSimkl()
                 }
                 else -> HomeFragment()
             }
@@ -337,7 +367,7 @@ class MainActivity : BaseActivity() {
             if (key == "user_has_active_purchase" || key == "user_is_subscribed") {
                 getCurrentFragment()?.let { updateToolbarTitle(it) }
             }
-            if (key == HIDE_HOME_PREFERENCE || key == HIDE_MOVIES_PREFERENCE || key == HIDE_SERIES_PREFERENCE || key == HIDE_SAVED_PREFERENCE || key == HIDE_ACCOUNT_PREFERENCE || key == HIDE_ACCOUNT_TKT_PREFERENCE) {
+            if (key == HIDE_HOME_PREFERENCE || key == HIDE_MOVIES_PREFERENCE || key == HIDE_SERIES_PREFERENCE || key == HIDE_SAVED_PREFERENCE || key == HIDE_PEOPLE_PREFERENCE || key == HIDE_ACCOUNT_PREFERENCE || key == HIDE_ACCOUNT_TKT_PREFERENCE || key == HIDE_ACCOUNT_SIMKL_PREFERENCE) {
                 val menu1 = binding.bottomNavigation.menu
                 menu1.findItem(R.id.nav_home).isVisible =
                     !preferences.getBoolean(HIDE_HOME_PREFERENCE, false)
@@ -347,18 +377,24 @@ class MainActivity : BaseActivity() {
                     !preferences.getBoolean(HIDE_SERIES_PREFERENCE, false)
                 menu1.findItem(R.id.nav_saved).isVisible =
                     !preferences.getBoolean(HIDE_SAVED_PREFERENCE, false)
+                menu1.findItem(R.id.nav_people).isVisible =
+                    !preferences.getBoolean(HIDE_PEOPLE_PREFERENCE, true)
                 menu1.findItem(R.id.nav_account).isVisible =
-                    !preferences.getBoolean(HIDE_ACCOUNT_PREFERENCE, false)
+                    !preferences.getBoolean(HIDE_ACCOUNT_PREFERENCE, true)
                 menu1.findItem(R.id.nav_account_tkt).isVisible =
-                    !preferences.getBoolean(HIDE_ACCOUNT_TKT_PREFERENCE, false)
+                    !preferences.getBoolean(HIDE_ACCOUNT_TKT_PREFERENCE, true)
+                menu1.findItem(R.id.nav_account_simkl).isVisible =
+                    !preferences.getBoolean(HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
                 
-                val anyItemVisible = menu1.findItem(R.id.nav_home).isVisible ||
+                val anyVisible = menu1.findItem(R.id.nav_home).isVisible ||
                         menu1.findItem(R.id.nav_movie).isVisible ||
                         menu1.findItem(R.id.nav_series).isVisible ||
                         menu1.findItem(R.id.nav_saved).isVisible ||
+                        menu1.findItem(R.id.nav_people).isVisible ||
                         menu1.findItem(R.id.nav_account).isVisible ||
-                        menu1.findItem(R.id.nav_account_tkt).isVisible
-                binding.bottomNavigation.visibility = if (anyItemVisible) View.VISIBLE else View.GONE
+                        menu1.findItem(R.id.nav_account_tkt).isVisible ||
+                        menu1.findItem(R.id.nav_account_simkl).isVisible
+                binding.bottomNavigation.visibility = if (anyVisible) View.VISIBLE else View.GONE
             }
         }
 
@@ -380,12 +416,19 @@ class MainActivity : BaseActivity() {
                 }
 
                 if (id == R.id.action_login) {
-                    if (preferences.getString("sync_provider", "local") == "trakt") {
-                        val loginFragmentTkt = LoginFragmentTkt()
-                        loginFragmentTkt.show(supportFragmentManager, "login")
-                    } else {
-                        val loginFragment = LoginFragment()
-                        loginFragment.show(supportFragmentManager, "login")
+                    when (preferences.getString("sync_provider", "local")) {
+                        "trakt" -> {
+                            val loginFragmentTkt = LoginFragmentTkt()
+                            loginFragmentTkt.show(supportFragmentManager, "login")
+                        }
+                        "simkl" -> {
+                            val loginFragmentSimkl = LoginFragmentSimkl()
+                            loginFragmentSimkl.show(supportFragmentManager, "login")
+                        }
+                        else -> {
+                            val loginFragment = LoginFragment()
+                            loginFragment.show(supportFragmentManager, "login")
+                        }
                     }
                     return true
                 }
@@ -430,12 +473,36 @@ class MainActivity : BaseActivity() {
 
         mShowGenreList = HashMap()
         mHomeSearchShowAdapter = ShowPagingAdapter(mShowGenreList, gridView = true, showDeleteButton = false)
+        mHomeSearchShowAdapter.addLoadStateListener { loadState ->
+            when (loadState.source.refresh) {
+                is LoadState.Loading -> {
+                    binding.searchResultsRecyclerView.visibility = View.GONE
+                    binding.shimmerFrameLayout.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.startShimmer()
+                }
+
+                is LoadState.NotLoading -> {
+                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.visibility = View.GONE
+                    binding.shimmerFrameLayout.stopShimmer()
+                }
+
+                is LoadState.Error -> {
+                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.visibility = View.GONE
+                    binding.shimmerFrameLayout.stopShimmer()
+                    val errorMessage = (loadState.source.refresh as LoadState.Error).error.message
+                    Toast.makeText(this, getString(R.string.error_loading_data) + ": " + errorMessage, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         keywordAdapter = com.wirelessalien.android.moviedb.adapter.KeywordAdapter { keyword ->
             val intent = Intent(this, KeywordSearchActivity::class.java)
             intent.putExtra("keywordId", keyword.optInt("id"))
             intent.putExtra("keywordName", keyword.optString("name"))
             startActivity(intent)
         }
+        personAdapter = com.wirelessalien.android.moviedb.adapter.PersonPagingAdapter()
 
         keywordLoadStateListener = { loadState ->
             when (loadState.source.refresh) {
@@ -462,6 +529,31 @@ class MainActivity : BaseActivity() {
             }
         }
         keywordAdapter.addLoadStateListener(keywordLoadStateListener!!)
+
+        personLoadStateListener = { loadState ->
+            when (loadState.source.refresh) {
+                is LoadState.Loading -> {
+                    binding.searchResultsRecyclerView.visibility = View.GONE
+                    binding.shimmerFrameLayout.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.startShimmer()
+                }
+
+                is LoadState.NotLoading -> {
+                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.visibility = View.GONE
+                    binding.shimmerFrameLayout.stopShimmer()
+                }
+
+                is LoadState.Error -> {
+                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
+                    binding.shimmerFrameLayout.visibility = View.GONE
+                    binding.shimmerFrameLayout.stopShimmer()
+                    val errorMessage = (loadState.source.refresh as LoadState.Error).error.message
+                    Toast.makeText(this, getString(R.string.error_loading_data) + ": " + errorMessage, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        personAdapter.addLoadStateListener(personLoadStateListener!!)
 
         val mShowGridView = GridLayoutManager(this, preferences.getInt(BaseFragment.GRID_SIZE_PREFERENCE, 3).coerceAtLeast(1))
         binding.searchResultsRecyclerView.layoutManager = mShowGridView
@@ -684,8 +776,10 @@ class MainActivity : BaseActivity() {
                 if (listType == SectionsPagerAdapter.MOVIE) getString(R.string.title_movies) else getString(R.string.title_series)
             }
             is ListFragment -> getString(R.string.title_saved)
+            is PersonFragment -> getString(R.string.title_people)
             is AccountDataFragment -> getString(R.string.title_account)
             is AccountDataFragmentTkt -> getString(R.string.title_account)
+            is AccountDataFragmentSimkl -> getString(R.string.title_account)
             else -> getString(R.string.app_name)
         }
         binding.toolbar.title = title
@@ -695,33 +789,35 @@ class MainActivity : BaseActivity() {
         val liveSearch = preferences.getBoolean(LIVE_SEARCH_PREFERENCE, false)
 
         val doSearch = { query: String ->
-            val isShowMovieChecked = binding.chipShowMovie.isChecked
-            val isMovieChecked = binding.chipMovie.isChecked
-            val isShowChecked = binding.chipShow.isChecked
-            val isKeywordChecked = binding.chipKeyword.isChecked
+            val currentFragment = getCurrentFragment()
+            if (currentFragment is HomeFragment) {
+                val isShowMovieChecked = binding.chipShowMovie.isChecked
+                val isMovieChecked = binding.chipMovie.isChecked
+                val isShowChecked = binding.chipShow.isChecked
+                val isKeywordChecked = binding.chipKeyword.isChecked
 
-            if (isKeywordChecked) {
-                keywordSearch(query)
-            } else {
-                val currentFragment = getCurrentFragment()
-                if (currentFragment is HomeFragment || currentFragment is AccountDataFragment || currentFragment is AccountDataFragmentTkt) {
-                    if (isShowMovieChecked) {
-                        multiSearch(query)
-                    } else if (isMovieChecked) {
-                        showSearch("movie", query)
-                    } else if (isShowChecked) {
-                        showSearch("tv", query)
-                    }
-                } else if (currentFragment is ShowFragment) {
-                    val listType = currentFragment.arguments?.getString(ShowFragment.ARG_LIST_TYPE)
-                    if (listType == "movie") {
-                        showSearch(listType, query)
-                    } else if (listType == "tv") {
-                        showSearch(listType, query)
-                    }
-                } else if (currentFragment is ListFragment) {
-                    databaseSearch(query)
+                if (isKeywordChecked) {
+                    keywordSearch(query)
+                } else if (isShowMovieChecked) {
+                    multiSearch(query)
+                } else if (isMovieChecked) {
+                    showSearch("movie", query)
+                } else if (isShowChecked) {
+                    showSearch("tv", query)
                 }
+            } else if (currentFragment is ShowFragment) {
+                val listType = currentFragment.arguments?.getString(ShowFragment.ARG_LIST_TYPE)
+                if (listType == "movie") {
+                    showSearch(listType, query)
+                } else if (listType == "tv") {
+                    showSearch(listType, query)
+                }
+            } else if (currentFragment is ListFragment) {
+                databaseSearch(query)
+            } else if (currentFragment is PersonFragment) {
+                personSearch(query)
+            } else if (currentFragment is AccountDataFragment || currentFragment is AccountDataFragmentTkt || currentFragment is AccountDataFragmentSimkl) {
+                multiSearch(query)
             }
         }
         
@@ -792,6 +888,7 @@ class MainActivity : BaseActivity() {
                 if (listType == "movie") getString(R.string.search_movies) else getString(R.string.search_series)
             }
             is ListFragment -> getString(R.string.search_saved)
+            is PersonFragment -> getString(R.string.search_people)
 //            is AccountDataFragment -> getString(R.string.search_account)
 //            is AccountDataFragmentTkt -> getString(R.string.search_account_tkt)
             else -> getString(R.string.hint_search)
@@ -800,10 +897,28 @@ class MainActivity : BaseActivity() {
     }
 
     private fun updateSearchViewChips(fragment: Fragment) {
-        if (fragment is ListFragment) {
-            binding.searchChipScroll.visibility = View.GONE
-        } else {
+        if (fragment is HomeFragment) {
             binding.searchChipScroll.visibility = View.VISIBLE
+        } else {
+            binding.searchChipScroll.visibility = View.GONE
+        }
+    }
+
+    fun personSearch(query: String?) {
+        if (query.isNullOrEmpty()) {
+            return
+        }
+
+        binding.searchResultsRecyclerView.layoutManager = GridLayoutManager(this, preferences.getInt(BaseFragment.GRID_SIZE_PREFERENCE, 3).coerceAtLeast(1))
+        binding.searchResultsRecyclerView.adapter = personAdapter
+
+        personSearchJob?.cancel()
+        personSearchJob = lifecycleScope.launch {
+            Pager(PagingConfig(pageSize = 20)) {
+                com.wirelessalien.android.moviedb.pagingSource.SearchPersonPagingSource(apiReadAccessToken?: "", query, this@MainActivity)
+            }.flow.collectLatest { pagingData ->
+                personAdapter.submitData(pagingData)
+            }
         }
     }
 
@@ -838,39 +953,19 @@ class MainActivity : BaseActivity() {
         binding.searchResultsRecyclerView.layoutManager = mShowGridView
         binding.searchResultsRecyclerView.adapter =  mHomeSearchShowAdapter
 
-        lifecycleScope.launch {
+        multiSearchJob?.cancel()
+        showSearchJob?.cancel()
+        multiSearchJob = lifecycleScope.launch {
             Pager(PagingConfig(pageSize = 20)) {
                 MultiSearchPagingSource(apiReadAccessToken, query, context)
             }.flow.collectLatest { pagingData ->
                 mHomeSearchShowAdapter.submitData(pagingData)
             }
         }
-
-        mHomeSearchShowAdapter.addLoadStateListener { loadState ->
-            when (loadState.source.refresh) {
-                is LoadState.Loading -> {
-                    binding.searchResultsRecyclerView.visibility = View.GONE
-                    binding.shimmerFrameLayout.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.startShimmer()
-                }
-
-                is LoadState.NotLoading -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                }
-
-                is LoadState.Error -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    val errorMessage = (loadState.source.refresh as LoadState.Error).error.message
-                    Toast.makeText(this, getString(R.string.error_loading_data) + ": " + errorMessage, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
     }
+
+    private var multiSearchJob: Job? = null
+    private var showSearchJob: Job? = null
 
     private fun showSyncProviderDialog() {
         val bottomSheet = SyncProviderBottomSheet()
@@ -886,36 +981,13 @@ class MainActivity : BaseActivity() {
         binding.searchResultsRecyclerView.layoutManager = mShowGridView
         binding.searchResultsRecyclerView.adapter =  mHomeSearchShowAdapter
 
-        lifecycleScope.launch {
+        multiSearchJob?.cancel()
+        showSearchJob?.cancel()
+        showSearchJob = lifecycleScope.launch {
             Pager(PagingConfig(pageSize = 20)) {
                 SearchPagingSource(listType, query, apiReadAccessToken, context)
             }.flow.collectLatest { pagingData ->
                 mHomeSearchShowAdapter.submitData(pagingData)
-            }
-        }
-
-        mHomeSearchShowAdapter.addLoadStateListener { loadState ->
-            when (loadState.source.refresh) {
-                is LoadState.Loading -> {
-                    binding.searchResultsRecyclerView.visibility = View.GONE
-                    binding.shimmerFrameLayout.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.startShimmer()
-                }
-
-                is LoadState.NotLoading -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                }
-
-                is LoadState.Error -> {
-                    binding.searchResultsRecyclerView.visibility = View.VISIBLE
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    binding.shimmerFrameLayout.stopShimmer()
-                    binding.shimmerFrameLayout.visibility = View.GONE
-                    val errorMessage = (loadState.source.refresh as LoadState.Error).error.message
-                    Toast.makeText(this, getString(R.string.error_loading_data) + ": " + errorMessage, Toast.LENGTH_SHORT).show()
-                }
             }
         }
     }
@@ -925,6 +997,7 @@ class MainActivity : BaseActivity() {
             val currentFragment = getCurrentFragment()
             if (currentFragment is ListFragment) {
                 val showsFromDatabase = currentFragment.getShowsFromDatabase(query, MovieDatabaseHelper.COLUMN_ID + " DESC", null)
+                binding.searchResultsRecyclerView.layoutManager = GridLayoutManager(this, preferences.getInt(BaseFragment.GRID_SIZE_PREFERENCE, 3).coerceAtLeast(1))
                 mDatabaseSearchAdapter = ShowBaseAdapter(context, showsFromDatabase, mShowGenreList, true)
                 binding.searchResultsRecyclerView.adapter = mDatabaseSearchAdapter
             }
@@ -1008,24 +1081,45 @@ class MainActivity : BaseActivity() {
                     }
                 }
             } else if (uri.toString().startsWith("trakt.wirelessalien.showcase://callback")) {
+                val returnedState = uri.getQueryParameter("state")
+                val savedState = preferences.getString("trakt_oauth_state", null)
                 val code = uri.getQueryParameter("code")
-                if (code != null) {
-                    exchangeCodeForAccessToken(code)
+                val savedVerifier = preferences.getString("trakt_code_verifier", null)
+
+                if (returnedState != null && returnedState == savedState &&
+                    !code.isNullOrEmpty() && !savedVerifier.isNullOrEmpty()
+                ) {
+                    exchangeCodeForAccessToken(code, savedVerifier)
                 } else {
-                    Log.e("MainActivity", "Authorization code not found in the redirect URI")
+                    Log.e("MainActivity", "Trakt OAuth callback state/code validation failed")
+                }
+            } else if (uri.toString().startsWith("simkl.wirelessalien.showcase://callback")) {
+                val returnedState = uri.getQueryParameter("state")
+                val savedState = preferences.getString("simkl_oauth_state", null)
+                val iss = uri.getQueryParameter("iss")
+                val code = uri.getQueryParameter("code")
+                val savedVerifier = preferences.getString("simkl_code_verifier", null)
+
+                if (returnedState != null && returnedState == savedState &&
+                    (iss == null || iss == "https://simkl.com") &&
+                    !code.isNullOrEmpty() && !savedVerifier.isNullOrEmpty()
+                ) {
+                    exchangeSimklCodeForAccessToken(code, savedVerifier)
+                } else {
+                    Log.e("MainActivity", "Simkl OAuth callback state/iss/code validation failed")
                 }
             }
         }
     }
 
-    private fun exchangeCodeForAccessToken(code: String) {
+    private fun exchangeCodeForAccessToken(code: String, codeVerifier: String) {
         val redirectUri = "trakt.wirelessalien.showcase://callback"
         val grantType = "authorization_code"
 
         val requestBody = FormBody.Builder()
             .add("code", code)
             .add("client_id", clientId ?: "")
-            .add("client_secret", clientSecret ?: "")
+            .add("code_verifier", codeVerifier)
             .add("redirect_uri", redirectUri)
             .add("grant_type", grantType)
             .build()
@@ -1039,36 +1133,53 @@ class MainActivity : BaseActivity() {
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 e.printStackTrace()
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                }
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (response.isSuccessful) {
-                    val responseBody = response.peekBody(Long.MAX_VALUE).string()
-                    val jsonObject = JSONObject(responseBody)
-                    val tokenResponse = TktTokenResponse(
-                        accessToken = jsonObject.getString("access_token"),
-                        refreshToken = jsonObject.getString("refresh_token"),
-                        expiresIn = jsonObject.getLong("expires_in"),
-                        createdAt = jsonObject.getLong("created_at")
-                    )
+                response.use {
+                    if (it.isSuccessful) {
+                        try {
+                            val responseBody = it.body?.string() ?: ""
+                            val jsonObject = JSONObject(responseBody)
+                            val tokenResponse = TktTokenResponse(
+                                accessToken = jsonObject.getString("access_token"),
+                                refreshToken = jsonObject.getString("refresh_token"),
+                                expiresIn = jsonObject.getLong("expires_in"),
+                                createdAt = jsonObject.getLong("created_at")
+                            )
 
-                    // Save token data
-                    preferences.edit().apply {
-                        putString("trakt_access_token", tokenResponse.accessToken)
-                        putString("trakt_refresh_token", tokenResponse.refreshToken)
-                        putLong("token_expires_in", tokenResponse.expiresIn)
-                        putLong("token_created_at", tokenResponse.createdAt)
-                        apply()
+                            // Save token data
+                            preferences.edit().apply {
+                                putString("trakt_access_token", tokenResponse.accessToken)
+                                putString("trakt_refresh_token", tokenResponse.refreshToken)
+                                putLong("token_expires_in", tokenResponse.expiresIn)
+                                putLong("token_created_at", tokenResponse.createdAt)
+                                remove("trakt_code_verifier")
+                                remove("trakt_oauth_state")
+                                apply()
+                            }
+
+                            scheduleTokenRefresh(tokenResponse.expiresIn)
+
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, getString(R.string.login_successful), Toast.LENGTH_SHORT).show()
+                                showRefreshDialog(tokenResponse.accessToken)
+                            }
+                        } catch (e: Exception) {
+                            Log.e("MainActivity", "Failed to parse Trakt token response: ${e.message}", e)
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        Log.e("MainActivity", "Error: ${it.message}")
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                        }
                     }
-
-                    scheduleTokenRefresh(tokenResponse.expiresIn)
-
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, getString(R.string.login_successful), Toast.LENGTH_SHORT).show()
-                        showRefreshDialog(tokenResponse.accessToken)
-                    }
-                } else {
-                    Log.e("MainActivity", "Error: ${response.message}")
                 }
             }
         })
@@ -1080,7 +1191,7 @@ class MainActivity : BaseActivity() {
             .build()
 
         // Schedule refresh 1 hour before token expires
-        val refreshDelay = expiresIn - 3600 // Refresh 1 hour before expiration
+        val refreshDelay = (expiresIn - 3600).coerceAtLeast(60L) // Refresh 1 hour before expiration
 
         val tokenRefreshWorkRequest = OneTimeWorkRequestBuilder<TktTokenRefreshWorker>()
             .setInitialDelay(refreshDelay, TimeUnit.SECONDS)
@@ -1099,6 +1210,111 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    private fun exchangeSimklCodeForAccessToken(code: String, codeVerifier: String) {
+        val redirectUri = "simkl.wirelessalien.showcase://callback"
+        val resolvedSimklClientId = simklClientId ?: ConfigHelper.getConfigValue(this, "simkl_client_id") ?: ""
+
+        val requestBody = FormBody.Builder()
+            .add("grant_type", "authorization_code")
+            .add("client_id", resolvedSimklClientId)
+            .add("code", code)
+            .add("redirect_uri", redirectUri)
+            .add("code_verifier", codeVerifier)
+            .build()
+
+        val tokenUrl = "https://api.simkl.com/oauth2/token".toHttpUrl().newBuilder()
+            .addQueryParameter("client_id", resolvedSimklClientId)
+            .addQueryParameter("app-name", "showcase")
+            .addQueryParameter("app-version", BuildConfig.VERSION_NAME)
+            .build()
+
+        val request = Request.Builder()
+            .url(tokenUrl)
+            .addHeader("User-Agent", "ShowCase/${BuildConfig.VERSION_NAME}")
+            .addHeader("Content-Type", "application/x-www-form-urlencoded")
+            .addHeader("simkl-api-key", resolvedSimklClientId)
+            .post(requestBody)
+            .build()
+
+        val client = com.wirelessalien.android.moviedb.NetworkClient.client
+        client.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                Log.e("MainActivity", "Simkl token exchange failed: ${e.message}", e)
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    if (it.isSuccessful) {
+                        try {
+                            val responseBody = it.body?.string() ?: ""
+                            val jsonObject = JSONObject(responseBody)
+                            val accessToken = jsonObject.getString("access_token")
+                            val refreshToken = jsonObject.optString("refresh_token", "")
+                            val expiresIn = jsonObject.optLong("expires_in", 604800L)
+                            val createdAt = jsonObject.optLong("created_at", System.currentTimeMillis() / 1000)
+
+                            preferences.edit().apply {
+                                putString("simkl_access_token", accessToken)
+                                if (refreshToken.isNotEmpty()) {
+                                    putString("simkl_refresh_token", refreshToken)
+                                }
+                                putLong("simkl_token_expires_in", expiresIn)
+                                putLong("simkl_token_created_at", createdAt)
+                                remove("simkl_code_verifier")
+                                remove("simkl_oauth_state")
+                                apply()
+                            }
+
+                            SimklTokenRefreshWorker.scheduleRefresh(this@MainActivity, expiresIn)
+
+                            lifecycleScope.launch {
+                                GetAccountDetailsSimkl(
+                                    this@MainActivity,
+                                    resolvedSimklClientId,
+                                    object : GetAccountDetailsSimkl.AccountDataCallback {
+                                    override fun onAccountDataReceived(
+                                        userId: Int,
+                                        name: String?,
+                                        avatarUrl: String?
+                                    ) {}
+                                }
+                            ).fetchAccountDetails()
+                        }
+
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, getString(R.string.login_successful), Toast.LENGTH_SHORT).show()
+                            val syncIntent = Intent(this@MainActivity, SimklSyncService::class.java).apply {
+                                action = SimklSyncService.ACTION_START_SERVICE
+                                putExtra(SimklSyncService.EXTRA_ACCESS_TOKEN, accessToken)
+                                putExtra(SimklSyncService.EXTRA_CLIENT_ID, resolvedSimklClientId)
+                                putExtra(SimklSyncService.EXTRA_TMDB_API_KEY, tmdbApiKey)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(syncIntent)
+                            } else {
+                                startService(syncIntent)
+                            }
+                        }
+                        } catch (e: Exception) {
+                            Log.e("MainActivity", "Failed to parse Simkl token response: ${e.message}", e)
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        Log.e("MainActivity", "Simkl token error: ${it.code} ${it.message}")
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, getString(R.string.login_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        })
+    }
+
     private fun checkTokenExpiration() {
         val createdAt = preferences.getLong("token_created_at", 0)
         val expiresIn = preferences.getLong("token_expires_in", 0)
@@ -1113,6 +1329,20 @@ class MainActivity : BaseActivity() {
                 refreshAccessToken(refreshToken)
             }
         }
+
+        val simklCreatedAt = preferences.getLong("simkl_token_created_at", 0)
+        val simklExpiresIn = preferences.getLong("simkl_token_expires_in", 0)
+        val simklRefreshToken = preferences.getString("simkl_refresh_token", null)
+
+        if (simklCreatedAt > 0 && simklExpiresIn > 0 && !simklRefreshToken.isNullOrEmpty()) {
+            val currentTime = System.currentTimeMillis() / 1000
+            val expirationTime = simklCreatedAt + simklExpiresIn
+            if (currentTime >= expirationTime - 3600) {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    SimklTokenRefreshWorker.refreshTokenSync(this@MainActivity)
+                }
+            }
+        }
     }
 
     private fun refreshAccessToken(refreshToken: String) {
@@ -1121,7 +1351,6 @@ class MainActivity : BaseActivity() {
                 val requestBody = FormBody.Builder()
                     .add("refresh_token", refreshToken)
                     .add("client_id", clientId ?: "")
-                    .add("client_secret", clientSecret ?: "")
                     .add("redirect_uri", "trakt.wirelessalien.showcase://callback")
                     .add("grant_type", "refresh_token")
                     .build()
@@ -1132,36 +1361,38 @@ class MainActivity : BaseActivity() {
                     .build()
 
                 val client = com.wirelessalien.android.moviedb.NetworkClient.client
-                val response = client.newCall(request).execute()
-                val responseBody = response.body.string()
+                client.newCall(request).execute().use { response ->
+                    val responseBody = response.body?.string()
 
-                if (response.isSuccessful) {
-                    val jsonObject = JSONObject(responseBody)
+                    if (response.isSuccessful && !responseBody.isNullOrEmpty()) {
+                        val jsonObject = JSONObject(responseBody)
 
-                    val tokenResponse = TktTokenResponse(
-                        accessToken = jsonObject.getString("access_token"),
-                        refreshToken = jsonObject.getString("refresh_token"),
-                        expiresIn = jsonObject.getLong("expires_in"),
-                        createdAt = System.currentTimeMillis() / 1000
-                    )
+                        val tokenResponse = TktTokenResponse(
+                            accessToken = jsonObject.getString("access_token"),
+                            refreshToken = jsonObject.getString("refresh_token"),
+                            expiresIn = jsonObject.getLong("expires_in"),
+                            createdAt = System.currentTimeMillis() / 1000
+                        )
 
-                    // Save new token data
-                    preferences.edit().apply {
-                        putString("trakt_access_token", tokenResponse.accessToken)
-                        putString("trakt_refresh_token", tokenResponse.refreshToken)
-                        putLong("token_expires_in", tokenResponse.expiresIn)
-                        putLong("token_created_at", tokenResponse.createdAt)
-                        apply()
+                        // Save new token data
+                        preferences.edit().apply {
+                            putString("trakt_access_token", tokenResponse.accessToken)
+                            putString("trakt_refresh_token", tokenResponse.refreshToken)
+                            putLong("token_expires_in", tokenResponse.expiresIn)
+                            putLong("token_created_at", tokenResponse.createdAt)
+                            apply()
+                        }
+
+                        scheduleTokenRefresh(tokenResponse.expiresIn)
+                    } else {
+                        Log.e("TokenRefresh", "Failed to refresh token: ${response.code}")
+                        if (response.code == 400 || response.code == 401) {
+                            preferences.edit().remove("trakt_access_token").apply()
+                        }
                     }
-
-                    scheduleTokenRefresh(tokenResponse.expiresIn)
-                } else {
-                    Log.e("TokenRefresh", "Failed to refresh token: ${response.code}")
-                    preferences.edit {remove("trakt_access_token")}
                 }
             } catch (e: Exception) {
                 Log.e("TokenRefresh", "Error refreshing token", e)
-                preferences.edit {remove("trakt_access_token")}
             }
         }
     }
@@ -1377,6 +1608,9 @@ class MainActivity : BaseActivity() {
                 }
             }
             tmdbDialog.dismiss()
+            sendBroadcast(Intent(TraktSyncService.ACTION_SERVICE_COMPLETED).apply {
+                setPackage(packageName)
+            })
         }
     }
 
@@ -1416,7 +1650,7 @@ class MainActivity : BaseActivity() {
     ) {
         when (requestCode) {
             REQUEST_CODE_ASK_PERMISSIONS_EXPORT -> {
-                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     // Permission Granted
                     val intent = Intent(applicationContext, ExportActivity::class.java)
                     startActivity(intent)
@@ -1424,7 +1658,7 @@ class MainActivity : BaseActivity() {
             }
 
             REQUEST_CODE_ASK_PERMISSIONS_IMPORT -> {
-                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     // Permission Granted
                     val intent = Intent(applicationContext, ImportActivity::class.java)
                     startActivity(intent)
@@ -1448,8 +1682,10 @@ class MainActivity : BaseActivity() {
         const val HIDE_MOVIES_PREFERENCE = "key_hide_movies_tab"
         const val HIDE_SERIES_PREFERENCE = "key_hide_series_tab"
         const val HIDE_SAVED_PREFERENCE = "key_hide_saved_tab"
+        const val HIDE_PEOPLE_PREFERENCE = "key_hide_people_tab"
         const val HIDE_ACCOUNT_PREFERENCE = "key_hide_account_tab"
         const val HIDE_ACCOUNT_TKT_PREFERENCE = "key_hide_account_tkt_tab"
+        const val HIDE_ACCOUNT_SIMKL_PREFERENCE = "key_hide_account_simkl_tab"
         const val MOVIE = "movie"
         const val TV = "tv"
         private const val REQUEST_CODE = 101

@@ -57,4 +57,10 @@
         android:orderInCategory="6"
         android:title="@string/action_fix_dates"
         app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_wrapped"
+        android:orderInCategory="10"
+        android:title="@string/wrapped_menu_title"
+        app:showAsAction="never" />
 </menu>

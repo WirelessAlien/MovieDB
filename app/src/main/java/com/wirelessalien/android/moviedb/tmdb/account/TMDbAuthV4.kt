@@ -59,18 +59,26 @@ class TMDbAuthV4(private val context: Context) {
                     .addHeader("content-type", "application/json")
                     .addHeader("authorization", "Bearer $apiKey")
                     .build()
-                val requestTokenResponse = client.newCall(requestTokenRequest).execute()
-                val responseBody = requestTokenResponse.body!!.string()
+                client.newCall(requestTokenRequest).execute().use { requestTokenResponse ->
+                    if (!requestTokenResponse.isSuccessful) {
+                        return@withContext null
+                    }
+                    val responseBody = requestTokenResponse.body?.string() ?: return@withContext null
 
-                // Parse the JSON response body
-                val jsonObject = JSONObject(responseBody)
-                val requestToken = jsonObject.getString("request_token")
-                preferences.edit().putString("request_token", requestToken).apply()
-                val uri =
-                    Uri.parse("https://www.themoviedb.org/auth/access?request_token=$requestToken")
-                val browserIntent = Intent(Intent.ACTION_VIEW, uri)
-                context.startActivity(browserIntent)
-                accessToken = requestToken
+                    // Parse the JSON response body
+                    val jsonObject = JSONObject(responseBody)
+                    val requestToken = jsonObject.getString("request_token")
+                    preferences.edit().putString("request_token", requestToken).apply()
+                    val uri =
+                        Uri.parse("https://www.themoviedb.org/auth/access?request_token=$requestToken")
+                    val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                        if (context !is android.app.Activity) {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    }
+                    context.startActivity(browserIntent)
+                    accessToken = requestToken
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }

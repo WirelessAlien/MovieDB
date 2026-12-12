@@ -46,16 +46,12 @@ For more detailed tracking, you can click **"Show More"** below the current/upco
 
 Yes, You can enable a setting in the app's **Settings** to automatically add newly aired episodes to the shows you have saved. This helps you keep your library up-to-date without manual searching.
 
-### Can I receive app updates within the app?
-
-Yes, You can opt-in to receive app updates directly within the application through the app's **Settings**. When a new version is available on GitHub, the app will notify you and allow you to download and install it.
-
 ### Which sync provider should I use?
 
 The app offers several sync providers to manage your data, each with different features. Here are our recommendations:
 
 *   **Local Only (Recommended):**
-    This option provides the most features, storing all your data directly on your device. It's fast, private, and gives you access to all functionalities, including detailed episode tracking. You can choose to use the **ShowCase Plus** variant of the app to backup local database to Google Drive.
+    This option provides the most features, storing all your data directly on your device. It's fast, private, and gives you access to all functionalities, including detailed episode tracking. You can choose to use the **ShowCase +** variant of the app to backup local database to Google Drive.
 
 *   **Local with TMDB (Recommended):**
     This is a great hybrid approach. You can use all the local features for detailed tracking while syncing your **watchlist, favourites, ratings, and custom lists** with your TMDB account.
@@ -67,5 +63,8 @@ The app offers several sync providers to manage your data, each with different f
 *   **Trakt Only (Recommended):**
     This is another excellent option for syncing your data with a powerful online service.
 
-*   **TMDB and Trakt Combination and Local and Trakt Combination (Not Recommended):**
-    We strongly advise against using both TMDB and Trakt and Local and Trakt as your primary sync providers simultaneously. Managing two separate sync sources can lead to confusion and data inconsistencies.
+*   **Simkl Only (Recommended):**
+    This is another great option for syncing your watch statuses, watch history, and ratings with your Simkl account.
+
+*   **Multiple Sync Providers (e.g., TMDB, Trakt, Simkl, and Local Combinations) (Not Recommended):**
+    We strongly advise against using multiple sync providers simultaneously (such as combining TMDB, Trakt, Simkl, and Local as your primary sync providers). Managing separate sync sources at the same time can lead to confusion and data inconsistencies. (If you prefer using **Local**, you can optionally enable **Auto sync (Simkl)** for streamlined one-way batch syncing of your local Saved items to Simkl.)

@@ -22,20 +22,26 @@ package com.wirelessalien.android.moviedb.fragment
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.view.MenuProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.wirelessalien.android.moviedb.R
+import com.wirelessalien.android.moviedb.activity.MainActivity
 import com.wirelessalien.android.moviedb.activity.PersonActivity
 import com.wirelessalien.android.moviedb.adapter.PersonDatabaseAdapter
 import com.wirelessalien.android.moviedb.adapter.PersonPagingAdapter
-import com.wirelessalien.android.moviedb.databinding.ActivityPersonBinding
 import com.wirelessalien.android.moviedb.databinding.FragmentPersonBinding
 import com.wirelessalien.android.moviedb.helper.ConfigHelper
 import com.wirelessalien.android.moviedb.helper.PeopleDatabaseHelper
@@ -54,7 +60,6 @@ class PersonFragment : BaseFragment() {
     private var apiKeyTmdb: String? = null
     private lateinit var binding: FragmentPersonBinding
     private lateinit var sPreferences: SharedPreferences
-    private lateinit var activityBinding: ActivityPersonBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,25 +72,37 @@ class PersonFragment : BaseFragment() {
     ): View {
         binding = FragmentPersonBinding.inflate(inflater, container, false)
         val fragmentView = binding.root
-        activityBinding = (activity as PersonActivity).getBinding()
         sPreferences = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        activityBinding.fab.isEnabled = true
-        activityBinding.fab.setImageResource(R.drawable.ic_star)
-        activityBinding.fab.setOnClickListener {
-            isShowingDatabasePeople = if (!isShowingDatabasePeople) {
-                showPeopleFromDatabase()
-                true
-            } else {
-                createPersonList()
-                false
-            }
-        }
+        setupFab()
 
         mPersonAdapter = PersonPagingAdapter()
         mPersonDatabaseAdapter = PersonDatabaseAdapter(ArrayList())
         showPersonList()
         createPersonList()
         return fragmentView
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        val currentActivity = activity
+        if (currentActivity is MainActivity) {
+            requireActivity().addMenuProvider(object : MenuProvider {
+                override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                    menuInflater.inflate(R.menu.menu_search, menu)
+                }
+
+                override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+                    return when (menuItem.itemId) {
+                        R.id.action_search -> {
+                            currentActivity.getBinding().searchView.show()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }, viewLifecycleOwner, Lifecycle.State.RESUMED)
+        }
     }
 
     private fun showPeopleFromDatabase() {
@@ -121,15 +138,39 @@ class PersonFragment : BaseFragment() {
 
     override fun onResume() {
         super.onResume()
-        activityBinding.fab.setImageResource(R.drawable.ic_star)
-        activityBinding.fab.isEnabled = true
-        activityBinding.fab.setOnClickListener {
-            isShowingDatabasePeople = if (!isShowingDatabasePeople) {
-                showPeopleFromDatabase()
-                true
-            } else {
-                createPersonList()
-                false
+        setupFab()
+        activity?.invalidateOptionsMenu()
+    }
+
+    private fun setupFab() {
+        val fab: FloatingActionButton? = when (val act = activity) {
+            is PersonActivity -> {
+                act.getBinding().fab.apply {
+                    visibility = View.VISIBLE
+                }
+            }
+            is MainActivity -> {
+                act.getBinding().apply {
+                    fab.visibility = View.VISIBLE
+                    fab2.visibility = View.GONE
+                    toggleButtonGroup.root.visibility = View.GONE
+                    upnextChip.visibility = View.GONE
+                }.fab
+            }
+            else -> null
+        }
+
+        fab?.apply {
+            isEnabled = true
+            setImageResource(R.drawable.ic_star)
+            setOnClickListener {
+                isShowingDatabasePeople = if (!isShowingDatabasePeople) {
+                    showPeopleFromDatabase()
+                    true
+                } else {
+                    createPersonList()
+                    false
+                }
             }
         }
     }

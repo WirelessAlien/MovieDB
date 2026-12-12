@@ -43,60 +43,34 @@ class DatabaseBackupWorker(appContext: Context, workerParams: WorkerParameters) 
         val documentFile = DocumentFile.fromTreeUri(applicationContext, directoryUri)
 
         val fileName = when (backupFileType) {
-            "JSON" -> "movies.json"
-            "CSV (Movies and Shows)" -> "movies.csv"
-            "CSV (All data)" -> "movies_with_episodes.csv"
+            "ZIP (Complete App Data)", "ZIP" -> "app_data_backup.zip"
             else -> "movies.db"
         }
 
         val existingFile = documentFile?.findFile(fileName)
         val mimeType = when (backupFileType) {
-            "JSON" -> "application/json"
-            "CSV (Movies and Shows)", "CSV (All data)" -> "text/csv"
+            "ZIP (Complete App Data)", "ZIP" -> "application/zip"
             else -> "application/octet-stream"
         }
 
         return try {
             val outputStream = if (existingFile != null) {
-                applicationContext.contentResolver.openOutputStream(existingFile.uri)
+                applicationContext.contentResolver.openOutputStream(existingFile.uri, "wt")
             } else {
                 val newFile = documentFile?.createFile(mimeType, fileName)
-                applicationContext.contentResolver.openOutputStream(newFile!!.uri)
-            }
+                    ?: throw IOException("Failed to create backup file: $fileName")
+                applicationContext.contentResolver.openOutputStream(newFile.uri, "wt")
+            } ?: throw IOException("Failed to open output stream for $fileName")
 
-            outputStream?.use { output ->
+            outputStream.use { output ->
                 when (backupFileType) {
-                    "DB" -> {
-                        val currentDBPath = applicationContext.getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
-                        FileInputStream(currentDBPath).use { input ->
-                            input.copyTo(output)
-                        }
+                    "ZIP (Complete App Data)", "ZIP" -> {
+                        com.wirelessalien.android.moviedb.helper.AppDataZipHelper.exportAppDataToZip(applicationContext, output)
                     }
-                    "JSON" -> {
-                        val databaseHelper = MovieDatabaseHelper(applicationContext)
-                        val json = databaseHelper.readableDatabase.use { db ->
-                            databaseHelper.getJSONExportString(db)
-                        }
-                        output.write(json.toByteArray())
-                    }
-                    "CSV (Movies and Shows)" -> {
-                        val databaseHelper = MovieDatabaseHelper(applicationContext)
-                        val csv = databaseHelper.readableDatabase.use { db ->
-                            databaseHelper.getCSVExportString(db, true)
-                        }
-                        output.write(csv.toByteArray())
-                    }
-                    "CSV (All data)" -> {
-                        val databaseHelper = MovieDatabaseHelper(applicationContext)
-                        val csv = databaseHelper.readableDatabase.use { db ->
-                            databaseHelper.getCSVExportString(db, false)
-                        }
-                        output.write(csv.toByteArray())
-                    }
-
                     else -> {
-                        val currentDBPath = applicationContext.getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
-                        FileInputStream(currentDBPath).use { input ->
+                        val currentDBFile = applicationContext.getDatabasePath(MovieDatabaseHelper.databaseFileName)
+                        com.wirelessalien.android.moviedb.helper.AppDataZipHelper.checkpointDatabase(currentDBFile)
+                        FileInputStream(currentDBFile).use { input ->
                             input.copyTo(output)
                         }
                     }
@@ -109,7 +83,7 @@ class DatabaseBackupWorker(appContext: Context, workerParams: WorkerParameters) 
             val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
             prefs.edit().putLong("last_backup_time", System.currentTimeMillis()).apply()
             Result.success()
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             e.printStackTrace()
             showNotification(applicationContext.getString(R.string.database_backup), applicationContext.getString(
                 R.string.database_backup_failed

@@ -23,6 +23,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.wirelessalien.android.moviedb.databinding.DialogProgressIndicatorBinding
+import com.wirelessalien.android.moviedb.helper.ConfigHelper
+import com.wirelessalien.android.moviedb.tmdb.GetTmdbDetailsSaved
+import kotlinx.coroutines.Job
 import android.provider.OpenableColumns
 import android.view.MenuItem
 import android.widget.Button
@@ -81,8 +88,12 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
 
         pickFileLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK && result.data != null) {
-                val archiveFileUri = result.data!!.data
-                val fileName = getArchiveFileName(archiveFileUri) ?: "imported_file"
+                val archiveFileUri = result.data?.data ?: run {
+                    Toast.makeText(this, getString(R.string.file_picked_fail), Toast.LENGTH_SHORT).show()
+                    return@registerForActivityResult
+                }
+                val rawFileName = getArchiveFileName(archiveFileUri) ?: "imported_file"
+                val fileName = File(rawFileName).name.ifEmpty { "imported_file" }
                 
                 if (fileName.endsWith(".json", true)) {
                     Toast.makeText(this, getString(R.string.json_import_not_supported), Toast.LENGTH_LONG).show()
@@ -91,31 +102,29 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
                 
                 Toast.makeText(this, getString(R.string.file_picked_success), Toast.LENGTH_SHORT).show()
                 try {
-                    val inputStream = contentResolver.openInputStream(archiveFileUri!!)
-                    val cacheFile = File(cacheDir, fileName)
-                    val fileOutputStream = FileOutputStream(cacheFile)
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var length: Int
-                    while (inputStream!!.read(buffer).also { length = it } > 0) {
-                        fileOutputStream.write(buffer, 0, length)
-                    }
-                    fileOutputStream.close()
-                    inputStream.close()
+                    contentResolver.openInputStream(archiveFileUri!!)?.use { inputStream ->
+                        val cacheFile = File(cacheDir, fileName)
+                        FileOutputStream(cacheFile).use { fileOutputStream ->
+                            inputStream.copyTo(fileOutputStream)
+                        }
 
-                    // Check if file has extension, if not try to detect it
-                    if (!cacheFile.name.endsWith(".db", true) && !cacheFile.name.endsWith(".csv", true)) {
-                        if (isSQLite(cacheFile)) {
-                            val newFile = File(cacheDir, "$fileName.db")
-                            cacheFile.renameTo(newFile)
-                        } else {
-                            val mimeType = contentResolver.getType(archiveFileUri)
-                            if (mimeType != null && (mimeType == "text/csv" || mimeType == "text/comma-separated-values")) {
-                                val newFile = File(cacheDir, "$fileName.csv")
+                        // Check if file has extension, if not try to detect it
+                        if (!cacheFile.name.endsWith(".db", true) && !cacheFile.name.endsWith(".csv", true) && !cacheFile.name.endsWith(".zip", true)) {
+                            if (isSQLite(cacheFile)) {
+                                val newFile = File(cacheDir, "$fileName.db")
                                 cacheFile.renameTo(newFile)
+                            } else if (isZipFile(cacheFile)) {
+                                val newFile = File(cacheDir, "$fileName.zip")
+                                cacheFile.renameTo(newFile)
+                            } else {
+                                val mimeType = contentResolver.getType(archiveFileUri)
+                                if (mimeType != null && (mimeType == "text/csv" || mimeType == "text/comma-separated-values")) {
+                                    val newFile = File(cacheDir, "$fileName.csv")
+                                    cacheFile.renameTo(newFile)
+                                }
                             }
                         }
                     }
-
                 } catch (e: IOException) {
                     e.printStackTrace()
                 }
@@ -157,63 +166,82 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         }
 
         val backupFileType = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getString("backup_file_type", "DB")
-        val fileName = when (backupFileType) {
-            "JSON" -> "movies.json"
-            "CSV (Movies and Shows)" -> "movies.csv"
-            "CSV (All data)" -> "movies_with_episodes.csv"
-            else -> "movies.db"
+        val preferZip = backupFileType == "ZIP (Complete App Data)" || backupFileType == "ZIP"
+        val primaryName = if (preferZip) "app_data_backup.zip" else "movies.db"
+        val fallbackName = if (preferZip) "movies.db" else "app_data_backup.zip"
+
+        fun buildWebDavUrl(baseUrl: String, targetFileName: String): String {
+            val lastSlash = baseUrl.lastIndexOf('/')
+            return if (lastSlash != -1 && lastSlash < baseUrl.length - 1) {
+                val lastSegment = baseUrl.substring(lastSlash + 1)
+                if (lastSegment.endsWith(".db", true) || lastSegment.endsWith(".json", true) || lastSegment.endsWith(".csv", true) || lastSegment.endsWith(".zip", true)) {
+                    baseUrl.substring(0, lastSlash + 1) + targetFileName
+                } else {
+                    "$baseUrl/$targetFileName"
+                }
+            } else if (baseUrl.endsWith("/")) {
+                baseUrl + targetFileName
+            } else {
+                "$baseUrl/$targetFileName"
+            }
         }
 
-        if (url.endsWith("/")) {
-            url += fileName
-        } else if (!url.endsWith(".db", true) && !url.endsWith(".json", true) && !url.endsWith(".csv", true)) {
-            url += "/$fileName"
-        }
+        val primaryUrl = buildWebDavUrl(url, primaryName)
+        val fallbackUrl = buildWebDavUrl(url, fallbackName)
 
-        if (!url.endsWith(".db", true)) {
+        if (!primaryUrl.endsWith(".db", true) && !primaryUrl.endsWith(".zip", true)) {
             Toast.makeText(this, getString(R.string.json_import_not_supported), Toast.LENGTH_LONG).show()
             return
         }
 
         val progressIndicator = findViewById<ProgressBar>(R.id.progressIndicator)
         progressIndicator.visibility = View.VISIBLE
-        CoroutineScope(Dispatchers.IO).launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val tempFile = File(cacheDir, "webdav_backup.db")
-                val success = WebDavHelper.downloadFile(url, username, password, tempFile)
-                if (success) {
-                    val dbPath = getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
-                    val dbFile = File(dbPath)
-                    
-                    // Copy temporary file to database file
-                    tempFile.inputStream().use { input ->
-                        dbFile.outputStream().use { output ->
-                            input.copyTo(output)
+                var matchedIsZip = primaryName.endsWith(".zip", true)
+                var tempFile = File(cacheDir, if (matchedIsZip) "webdav_backup.zip" else "webdav_backup.db")
+                try {
+                    var success = WebDavHelper.downloadFile(primaryUrl, username, password, tempFile)
+                    if (!success) {
+                        tempFile.delete()
+                        matchedIsZip = fallbackName.endsWith(".zip", true)
+                        tempFile = File(cacheDir, if (matchedIsZip) "webdav_backup.zip" else "webdav_backup.db")
+                        success = WebDavHelper.downloadFile(fallbackUrl, username, password, tempFile)
+                    }
+                    if (success) {
+                        if (matchedIsZip) {
+                            tempFile.inputStream().use { input ->
+                                com.wirelessalien.android.moviedb.helper.AppDataZipHelper.importAppDataFromZip(applicationContext, input)
+                            }
+                        } else {
+                            val dbPath = getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
+                            val dbFile = File(dbPath)
+                            
+                            // Copy temporary file to database file
+                            tempFile.inputStream().use { input ->
+                                dbFile.outputStream().use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            
+                            // Delete WAL, SHM and journal files to prevent corruption
+                            File("$dbPath-wal").delete()
+                            File("$dbPath-shm").delete()
+                            File("$dbPath-journal").delete()
+                        }
+                        
+                        withContext(Dispatchers.Main) {
+                            progressIndicator.visibility = View.GONE
+                            fetchEpisodeDataAfterImport(isFullAppData = matchedIsZip)
+                        }
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            progressIndicator.visibility = View.GONE
+                            Toast.makeText(this@ImportActivity, getString(R.string.failed_to_restore_database_from_webdav), Toast.LENGTH_SHORT).show()
                         }
                     }
-                    
-                    // Delete WAL and SHM files to prevent corruption
-                    File("$dbPath-wal").delete()
-                    File("$dbPath-shm").delete()
-                    
+                } finally {
                     tempFile.delete()
-                    
-                    withContext(Dispatchers.Main) {
-                        progressIndicator.visibility = View.GONE
-                        Snackbar.make(findViewById(android.R.id.content), getString(R.string.database_import_successful), Snackbar.LENGTH_INDEFINITE)
-                            .setAction(getString(R.string.ok)) {
-                                finishAffinity()
-                                val intent = Intent(this@ImportActivity, MainActivity::class.java)
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                startActivity(intent)
-                            }
-                            .show()
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        progressIndicator.visibility = View.GONE
-                        Toast.makeText(this@ImportActivity, getString(R.string.failed_to_restore_database_from_webdav), Toast.LENGTH_SHORT).show()
-                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -233,17 +261,21 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
     }
 
     private fun getArchiveFileName(uri: Uri?): String? {
+        if (uri == null) return null
         var result: String? = null
-        if (uri!!.scheme == "content") {
-            contentResolver.query(uri, null, null, null, null).use { cursor ->
-                if (cursor != null && cursor.moveToFirst()) {
-                    result = cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+        if (uri.scheme == "content") {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx != -1) {
+                        result = cursor.getString(idx)
+                    }
                 }
             }
         }
         if (result == null) {
-            val path = uri.path
-            val cut = path!!.lastIndexOf('/')
+            val path = uri.path ?: return null
+            val cut = path.lastIndexOf('/')
             if (cut != -1) {
                 result = path.substring(cut + 1)
             }
@@ -265,7 +297,65 @@ class ImportActivity : AppCompatActivity(), AdapterDataChangedListener {
         }
     }
 
-    override fun onAdapterDataChangedListener() {
-        // Do nothing
+    private fun isZipFile(file: File): Boolean {
+        return try {
+            java.io.FileInputStream(file).use { fis ->
+                val header = ByteArray(4)
+                if (fis.read(header) != 4) return false
+                header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
+                        header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    override fun onAdapterDataChangedListener(isFullAppData: Boolean) {
+        fetchEpisodeDataAfterImport(isFullAppData)
+    }
+
+    private fun fetchEpisodeDataAfterImport(isFullAppData: Boolean = false) {
+        val tmdbApiKey = ConfigHelper.getConfigValue(this, "api_key")
+        val binding = DialogProgressIndicatorBinding.inflate(layoutInflater)
+
+        val tmdbDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(if (isFullAppData) getString(R.string.fetching_show_data_title) else getString(R.string.fetching_episode_data))
+            .setView(binding.root)
+            .setCancelable(false)
+            .setPositiveButton(getString(R.string.ok)) { dialog, _ ->
+                finishAffinity()
+                val intent = Intent(this@ImportActivity, MainActivity::class.java)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                dialog.dismiss()
+            }
+            .show()
+
+        // Disable positive button initially
+        val positiveButton = tmdbDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+        positiveButton.isEnabled = false
+
+        lifecycleScope.launch {
+            try {
+                val getTmdbDetails = GetTmdbDetailsSaved(this@ImportActivity, tmdbApiKey ?: "")
+                getTmdbDetails.fetchAndSaveTmdbDetails { showTitle, progress ->
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        binding.progressText.text = getString(R.string.fetching_show_data, showTitle)
+                        binding.progressIndicator.progress = progress
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    binding.progressText.text = getString(R.string.database_import_successful)
+                    binding.progressIndicator.visibility = View.GONE
+                    positiveButton.isEnabled = true
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    binding.progressText.text = getString(R.string.could_not_import_backup, e.message ?: "")
+                    binding.progressIndicator.visibility = View.GONE
+                    positiveButton.isEnabled = true
+                }
+            }
+        }
     }
 }

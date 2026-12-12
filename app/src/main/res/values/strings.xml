@@ -107,7 +107,7 @@
     <string name="sync_local_summary">Data is stored locally. The database can be exported as file and backup to Google Drive also available.</string>
     <string name="sync_trakt_summary">Watchlist, Watch history, Lists, Favorites, Collection, and Ratings are synced with Trakt.</string>
     <string name="sync_tmdb_summary">Watchlist, Lists, Favorites, and Ratings are synced with TMDB</string>
-    <string name="sync_provider_summary_2">TMDB serves as the primary data source, and its data is used for synchronization with both TMDB and Trakt. If you choose to use Trakt or TMDB as a sync provider, you must connect your respective account. No account is required for local database.</string>
+    <string name="sync_provider_summary_2">TMDB serves as the primary data source, and its data is used for synchronization with both TMDB, Trakt and Simkl. If you choose to use Trakt, TMDB or Simkl as a sync provider, you must connect your respective account. No account is required for local database.</string>
     <string name="force_local_sync">Enable local sync even if another provider is selected</string>
     <string name="minimal_tkt_sync_desc">This is a streamlined and hassle-free system for syncing data with Trakt. Only entries marked as \"Watched\" in the \"Saved\" section (Movies and Shows) will be synced. If an \"End Watched\" date is provided, it will be used as the watched date. \n\nThis is a one-way sync, meaning data will be sent to Trakt but not retrieved from it. To access your Trakt account data, visit the \"Account\" tab. \n\nFor a minimal sync experience, you can set the default sync provider to \"Local\" and enable this auto-sync method. Once enabled, your data will automatically sync with Trakt daily.</string>
     <string name="sync_with_trakt">Sync with Trakt</string>
@@ -139,6 +139,7 @@
     <string name="upcoming_text">Upcoming on %1$s, Season %2$s, Episode %3$s</string>
     <string name="sync_provider_caution">\u26a0 If multiple provider is enabled, it may not be easier to differentiate between the input methods of all provider, so use with caution.</string>
     <string name="trakt_login_required_1">Log In - Trakt</string>
+    <string name="login_to_trakt">Please log in to Trakt</string>
     <string name="omdb_api_key1">OMDB API Key</string>
     <string name="omdb_api_desc_1">To display ratings from IMDb, Rotten Tomatoes, and Metacritic, you need to enter your OMDB API key. This API key is used to fetch external ratings data.</string>
     <string name="omdb_api_desc2">OMDB API has a free tier for personal use. To get your free API key, follow these steps:</string>
@@ -153,6 +154,7 @@
     <string name="tap_anywhere_outside_this_sheet_to_dismiss">Tap anywhere outside this sheet to dismiss.</string>
     <string name="get_tmdb_progress_data">Get Episode Data</string>
     <string name="fetching_episode_data">Fetching episode data…</string>
+    <string name="fetching_show_data_title">Fetching show data…</string>
     <string name="fetching_show_data">Fetching… %s</string>
     <string name="fetching_item_of">Fetching item %1$d of %2$d</string>
     <string name="source_code">Source Code</string>
@@ -255,6 +257,10 @@
     <string name="date_added_ascending">Date Added (Ascending)</string>
     <string name="name_descending">Name (Descending)</string>
     <string name="name_ascending">Name (Ascending)</string>
+    <string name="release_date_descending">Release Date (Descending)</string>
+    <string name="release_date_ascending">Release Date (Ascending)</string>
+    <string name="rating_descending">Rating (Descending)</string>
+    <string name="rating_ascending">Rating (Ascending)</string>
     <string name="get_episode_data_auto">Auto fetch episode data</string>
     <string name="get_episode_data_auto_summary">Get updated data (like newly added episodes) of shows automatically</string>
     <string name="no_valid_tmdb_link_found">No valid TMDB or IMDb link found</string>
@@ -404,12 +410,14 @@
         <item>local</item>
         <item>tmdb</item>
         <item>trakt</item>
+        <item>simkl</item>
     </string-array>
 
     <string-array name="sync_providers_display">
         <item>Local</item>
         <item>TMDB</item>
         <item>Trakt</item>
+        <item>Simkl</item>
     </string-array>
 
     <plurals name="years">
@@ -549,6 +557,8 @@
     <string name="title_hide_movies_tab">Hide the \'Movies\' tab</string>
     <string name="title_hide_series_tab">Hide the \'Shows\' tab</string>
     <string name="title_hide_saved_tab">Hide the \'Saved\' tab</string>
+    <string name="title_hide_people_tab">Hide the \'People\' tab</string>
+    <string name="max_tabs_displayed">Maximum 5 tabs can be displayed</string>
     <string name="title_api_language">API language</string>
     <string name="summary_api_language">Set the language of the API data (otherwise defaults to system language).</string>
     <string name="text_tmdb_credits">This product uses the TMDB API but is not endorsed or certified by TMDB</string>
@@ -731,7 +741,8 @@
     <string name="backup_type_db">DB</string>
     <string name="backup_type_json">JSON</string>
     <string name="backup_type_csv_movies">CSV (Movies and Shows)</string>
-    <string name="backup_type_csv_all">CSV (All data)</string>
+    <string name="backup_type_csv_all">CSV (All Data)</string>
+    <string name="backup_type_zip">ZIP (Complete App Data)</string>
     <string name="error_saving_file">Something went wrong. Could not save file.</string>
     <string name="now_playing">Now Playing</string>
     <string name="airing_today">Airing Today</string>
@@ -948,4 +959,107 @@
     <string name="ads_desc">Use the app for free. The app is open-source and free to use; Premium is an optional way to support the project.</string>
     <string name="ads_title">Free Tier</string>
     <string name="premium_title">Premium</string>
+
+    <!-- Year in Wrapped -->
+    <string name="wrapped_promo_title">Your Year in Wrapped!</string>
+    <string name="wrapped_promo_message">Take a look back at your movie and TV show watching statistics for the year.</string>
+    <string name="wrapped_promo_open">Open</string>
+    <string name="wrapped_promo_dismiss">Dismiss</string>
+    <string name="wrapped_card_title">Your %d Wrapped is ready</string>
+    <string name="wrapped_card_subtitle">Tap to explore your watching highlights</string>
+    <string name="wrapped_card_close_desc">Dismiss Wrapped card</string>
+    <string name="wrapped_dismiss_dialog_title">Hide Year Wrapped card?</string>
+    <string name="wrapped_dismiss_dialog_message">You can still access your Year Wrapped anytime from the menu in the Saved tab.</string>
+    <string name="wrapped_dismiss_confirm">Remove</string>
+    <string name="wrapped_dismiss_cancel">Cancel</string>
+    <string name="wrapped_slide1_title">The Volume</string>
+    <string name="wrapped_slide2_title">Genre DNA</string>
+    <string name="wrapped_slide3_title">Hall of Fame</string>
+    <string name="wrapped_slide4_title">Timeline Milestones</string>
+    <string name="wrapped_slide5_title">Peak Activity</string>
+    <string name="wrapped_slide6_title">Summary</string>
+    <string name="wrapped_avg_rating_format">Average Rating: %s / 10.0</string>
+    <string name="wrapped_peak_month_format">%1$s was your peak with %2$d titles</string>
+    <string name="wrapped_peak_day_format">%1$s Movie Nights: %2$d%% of all watches</string>
+    <string name="wrapped_top_binge_format">Top Binge Date: %1$s (%2$d titles)</string>
+    <string name="wrapped_summary_year">%d Wrapped</string>
+    <string name="wrapped_no_data">No data available for %d</string>
+    <string name="wrapped_share_text">My %d Wrapped on ShowCase!</string>
+    <string name="wrapped_share_chooser">Share your Wrapped</string>
+    <string name="wrapped_share_failed">Failed to share</string>
+    <string name="wrapped_save_success">Saved to gallery</string>
+    <string name="wrapped_save_failed">Failed to save</string>
+    <string name="wrapped_slide1_desc_high">A year of unforgettable stories streamed and celebrated</string>
+    <string name="wrapped_slide1_desc_low">A light year for streaming, but every story counts</string>
+    <string name="wrapped_slide2_desc">The storytelling worlds that defined your screen time this year.</string>
+    <string name="wrapped_slide2_insight">You ventured into deep narratives, suspenseful worlds, and alternate realities this year.</string>
+    <string name="wrapped_slide3_desc">How your cinematic journey started and where it completed.</string>
+    <string name="wrapped_slide4_desc">The absolute best (and the guilty pleasure) of what you watched.</string>
+    <string name="wrapped_slide5_desc">When your watch habits hit their absolute summit.</string>
+    <string name="wrapped_slide6_desc">Your year in cinema, ready to share.</string>
+    <string name="wrapped_first_watch_desc">Your very first watch of the year.</string>
+    <string name="wrapped_last_watch_desc">Your latest completion that capped off the journey.</string>
+    <string name="wrapped_top_rated">Top Rated Titles</string>
+    <string name="wrapped_guilty_pleasure">Guilty Pleasure (Lowest Rated)</string>
+    <string name="wrapped_peak_month_label">Calendar Peak</string>
+    <string name="wrapped_peak_day_label">Weekly Habit</string>
+    <string name="wrapped_binge_label">Record Breaker</string>
+    <string name="wrapped_insight_format">You spent an estimated %1$d hours (%2$.1f days) immersed in cinema &amp; binge sessions.</string>
+    <string name="wrapped_menu_title">Year Wrapped</string>
+    <string name="wrapped_total_titles_watched">Total Titles Watched</string>
+    <string name="wrapped_movies_label">Movies</string>
+    <string name="wrapped_shows_label">TV Shows</string>
+    <string name="wrapped_episodes_label">Episodes</string>
+    <string name="wrapped_genre_share_note">Percentage of watched titles featuring each genre</string>
+    <string name="wrapped_genre_dynamic_single">%1$s led the way, appearing in %2$d%% of everything you watched.</string>
+    <string name="wrapped_genre_dynamic_multi">%1$s and %2$s defined your year, led by %1$s at %3$d%%.</string>
+    <string name="wrapped_average_rating_label">AVERAGE RATING</string>
+    <string name="wrapped_rating_scale">/ 10.0</string>
+    <string name="wrapped_more">More</string>
+    <string name="wrapped_no_ratings_yet">Rate movies or episodes to unlock your Hall of Fame and Guilty Pleasure.</string>
+    <string name="wrapped_the_opener">THE OPENER</string>
+    <string name="wrapped_the_closer">THE CLOSER</string>
+    <string name="wrapped_your_name_hint">Your Name</string>
+    <string name="wrapped_summary_titles_label">TITLES</string>
+    <string name="wrapped_summary_top_genre_label">TOP GENRE</string>
+    <string name="wrapped_summary_avg_rating_label">AVG RATING</string>
+    <string name="wrapped_summary_watch_time_label">WATCH TIME</string>
+    <string name="wrapped_summary_breakdown_label">MOVIES / SHOWS</string>
+    <string name="wrapped_summary_peak_month_label">PEAK MONTH</string>
+    <string name="wrapped_summary_hours_format">%dh</string>
+    <string name="wrapped_summary_breakdown_format">%1$dM · %2$dS</string>
+    <string name="wrapped_summary_top_rated_label">#1 TOP RATED</string>
+    <string name="wrapped_summary_latest_watch_label">LATEST WATCH</string>
+    <string name="wrapped_summary_footer_binge">Go-to night: %1$s • Top binge: %2$s (%3$d)</string>
+    <string name="wrapped_summary_footer_day">Go-to watch night: %s</string>
+    <string name="wrapped_edit_name">Edit display name</string>
+    <string name="wrapped_share">Share</string>
+    <string name="wrapped_save">Save</string>
+    <string name="wrapped_saving">Saving…</string>
+    <string name="wrapped_sharing">Preparing…</string>
+    <string name="wrapped_view">View</string>
+    <string name="wrapped_pause">Pause</string>
+    <string name="wrapped_play">Play</string>
+    <string name="wrapped_replay">Replay</string>
+    <string name="wrapped_edit_photo">Change profile photo</string>
+
+    <!-- Simkl Sync -->
+    <string name="sync_simkl_summary">Watch statuses, Watch history, and Ratings are synced with Simkl.</string>
+    <string name="fetching_simkl_data">Fetching Simkl data…</string>
+    <string name="text_simkl_credits">This product uses the Simkl API but is not endorsed or certified by Simkl.</string>
+    <string name="view_on_simkl">View on Simkl</string>
+    <string name="simkl_status">Status</string>
+    <string name="simkl_login_required">Login to Simkl to enable auto-fetch</string>
+    <string name="simkl_login_required_1">Log In - Simkl</string>
+    <string name="sync_with_simkl">Sync with Simkl</string>
+    <string name="auto_sync_simkl">Auto sync (Simkl)</string>
+    <string name="auto_simkl_des1"> \u24d8 Recommended for users seeking a simplified sync option without full Simkl integration.</string>
+    <string name="minimal_simkl_sync_desc">Streamlined one-way sync that pushes your local Saved items and watch categories to Simkl in batches.</string>
+    <string name="get_simkl_data">Auto fetch "Simkl" data</string>
+    <string name="get_simkl_data_summary">Get account data from "Simkl" automatically once a week</string>
+    <string name="hide_the_account_tab_simkl">Hide the \'Account (SIMKL)\' tab</string>
+    <string name="mark_as_watched_s">Watched (Simkl)</string>
+    <string name="mark_as_un_watched_s">Unwatched (Simkl)</string>
+    <string name="completed">Completed</string>
+    <string name="remove_from_simkl">Remove from Simkl</string>
 </resources>

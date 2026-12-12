@@ -66,7 +66,9 @@ import com.wirelessalien.android.moviedb.fragment.ListBottomSheetFragmentTkt
 import com.wirelessalien.android.moviedb.helper.ConfigHelper
 import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.TmdbDetailsDatabaseHelper
+import com.wirelessalien.android.moviedb.helper.SimklDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.TraktDatabaseHelper
+import com.wirelessalien.android.moviedb.simkl.SimklSync
 import com.wirelessalien.android.moviedb.tmdb.account.AddEpisodeRating
 import com.wirelessalien.android.moviedb.tmdb.account.DeleteEpisodeRating
 import com.wirelessalien.android.moviedb.tmdb.account.GetAccountStateTvSeason
@@ -104,10 +106,11 @@ class EpisodeAdapter(
     private var watchedEpisodes: Map<Int, Boolean> = HashMap()
     private var mediaObject: JSONObject? = null
     private val tktaccessToken = PreferenceManager.getDefaultSharedPreferences(context).getString("trakt_access_token", null)
+    private val simklAccessToken = PreferenceManager.getDefaultSharedPreferences(context).getString("simkl_access_token", null)
+    private var simklWatchedEpisodes: MutableSet<Int> = HashSet()
     private lateinit var clientId: String
-    //    private var isInCollection: Boolean = false
-    private var isInWatchList: Boolean = false
-    private var isInRating: Boolean = false
+    private val episodeWatchlistStatus: MutableMap<Int, Boolean> = HashMap()
+    private val episodeRatingStatus: MutableMap<Int, Boolean> = HashMap()
     private val defaultSharedPreferences: SharedPreferences by lazy {
         PreferenceManager.getDefaultSharedPreferences(context)
     }
@@ -133,12 +136,17 @@ class EpisodeAdapter(
             withContext(Dispatchers.IO) {
                 TraktDatabaseHelper(context).use { db ->
                     episodes.forEach { episode ->
-//                        isInCollection = db.isEpisodeInCollection(tvShowId, seasonNumber, episode.episodeNumber)
-                        isInWatchList = db.isEpisodeInWatchlist(tvShowId, seasonNumber, episode.episodeNumber)
-                        isInRating = db.isEpisodeInRating(tvShowId, seasonNumber, episode.episodeNumber)
+                        val inWl = db.isEpisodeInWatchlist(tvShowId, seasonNumber, episode.episodeNumber)
+                        val inRate = db.isEpisodeInRating(tvShowId, seasonNumber, episode.episodeNumber)
+                        episodeWatchlistStatus[episode.episodeNumber] = inWl
+                        episodeRatingStatus[episode.episodeNumber] = inRate
                     }
                 }
+                SimklDatabaseHelper(context).use { simklDb ->
+                    simklWatchedEpisodes = simklDb.getWatchedEpisodesForSeason(tvShowId, seasonNumber).toMutableSet()
+                }
             }
+            notifyDataSetChanged()
         }
     }
 
@@ -160,6 +168,17 @@ class EpisodeAdapter(
         }
     }
 
+    fun refreshSimklWatchedState() {
+        CoroutineScope(Dispatchers.Main).launch {
+            withContext(Dispatchers.IO) {
+                SimklDatabaseHelper(context).use { simklDb ->
+                    simklWatchedEpisodes = simklDb.getWatchedEpisodesForSeason(tvShowId, seasonNumber).toMutableSet()
+                }
+            }
+            notifyDataSetChanged()
+        }
+    }
+
     fun updateEpisodes(newEpisodes: List<Episode>) {
         val diffCallback = EpisodeDiffCallback(this.episodes, newEpisodes)
         val diffResult = DiffUtil.calculateDiff(diffCallback)
@@ -173,8 +192,8 @@ class EpisodeAdapter(
         when (defaultSharedPreferences.getString("sync_provider", "local")) {
 
             "tmdb" -> {
-                                                binding.btnAddRatingToTmdb.visibility = View.VISIBLE
-//                binding.btnAddToTraktCollection.visibility = View.GONE
+                binding.btnAddRatingToTmdb.visibility = View.VISIBLE
+                binding.btnSimklWatched.visibility = View.GONE
                 binding.btnAddToTraktHistory.visibility = View.GONE
                 binding.btnAddToTraktList.visibility = View.GONE
                 binding.btnAddToTraktWatchlist.visibility = View.GONE
@@ -197,8 +216,8 @@ class EpisodeAdapter(
 
             }
             "trakt" -> {
-                                                binding.btnAddRatingToTmdb.visibility = View.GONE
-//                binding.btnAddToTraktCollection.visibility = View.VISIBLE
+                binding.btnAddRatingToTmdb.visibility = View.GONE
+                binding.btnSimklWatched.visibility = View.GONE
                 binding.btnAddToTraktHistory.visibility = View.VISIBLE
                 binding.btnAddToTraktList.visibility = View.VISIBLE
                 binding.btnAddToTraktWatchlist.visibility = View.VISIBLE
@@ -221,11 +240,35 @@ class EpisodeAdapter(
                     binding.rvCardV.visibility = View.GONE
                 }
             }
+            "simkl" -> {
+                binding.btnSimklWatched.visibility = View.VISIBLE
+                binding.btnAddRatingToTmdb.visibility = View.GONE
+                binding.btnAddToTraktHistory.visibility = View.GONE
+                binding.btnAddToTraktList.visibility = View.GONE
+                binding.btnAddToTraktWatchlist.visibility = View.GONE
+                binding.btnAddTraktRating.visibility = View.GONE
+                binding.rating.visibility = View.GONE
+                if (defaultSharedPreferences.getBoolean("force_local_sync", false)) {
+                    binding.btnWatchedToLocalDb.visibility = View.VISIBLE
+                    binding.btnAddDetailsToLocalDb.visibility = View.VISIBLE
+                    binding.episodeDbRating.visibility = View.VISIBLE
+                    binding.watchedDate.visibility = View.VISIBLE
+                    binding.episodeDbReviewTitle.visibility = View.VISIBLE
+                    binding.rvCardV.visibility = View.VISIBLE
+                } else {
+                    binding.btnWatchedToLocalDb.visibility = View.GONE
+                    binding.btnAddDetailsToLocalDb.visibility = View.GONE
+                    binding.episodeDbRating.visibility = View.GONE
+                    binding.watchedDate.visibility = View.GONE
+                    binding.episodeDbReviewTitle.visibility = View.GONE
+                    binding.rvCardV.visibility = View.GONE
+                }
+            }
             else -> {
-                                                binding.btnAddDetailsToLocalDb.visibility = View.VISIBLE
+                binding.btnAddDetailsToLocalDb.visibility = View.VISIBLE
                 binding.btnWatchedToLocalDb.visibility = View.VISIBLE
                 binding.btnAddRatingToTmdb.visibility = View.GONE
-                //                binding.btnAddToTraktCollection.visibility = View.GONE
+                binding.btnSimklWatched.visibility = View.GONE
                 binding.btnAddToTraktHistory.visibility = View.GONE
                 binding.btnAddToTraktList.visibility = View.GONE
                 binding.btnAddToTraktWatchlist.visibility = View.GONE
@@ -308,29 +351,23 @@ class EpisodeAdapter(
             holder.binding.btnAddTraktRating.isEnabled = true
         }
 
-        updateIconStates(holder)
+        updateIconStates(holder, episode.episodeNumber)
 
         // Load current states from database
         CoroutineScope(Dispatchers.Main).launch {
             val newStates = withContext(Dispatchers.IO) {
                 TraktDatabaseHelper(context).use { db ->
-                    Triple(
-                        db.isEpisodeInCollection(tvShowId, seasonNumber, episode.episodeNumber),
+                    Pair(
                         db.isEpisodeInWatchlist(tvShowId, seasonNumber, episode.episodeNumber),
                         db.isEpisodeInRating(tvShowId, seasonNumber, episode.episodeNumber)
                     )
                 }
             }
 
-            // Update states and icons if they changed
-            if (isInWatchList != newStates.second ||
-//                isInCollection != newStates.first ||
-                isInRating != newStates.third) {
-
-//                isInCollection = newStates.first
-                isInWatchList = newStates.second
-                isInRating = newStates.third
-                updateIconStates(holder)
+            episodeWatchlistStatus[episode.episodeNumber] = newStates.first
+            episodeRatingStatus[episode.episodeNumber] = newStates.second
+            if (holder.bindingAdapterPosition == position) {
+                updateIconStates(holder, episode.episodeNumber)
             }
         }
 
@@ -521,6 +558,7 @@ class EpisodeAdapter(
                     val date = binding.dateTextView.text.toString()
                     val review = binding.episodeReview.text.toString()
                     val adapterPosition = holder.bindingAdapterPosition
+                    if (adapterPosition == RecyclerView.NO_POSITION) return@setOnClickListener
                     val episode1 = episodes[adapterPosition]
                     episode1.setWatchDate(date)
                     episode1.setRating(episodeRating)
@@ -613,29 +651,37 @@ class EpisodeAdapter(
             ).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }.format(Date())
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             CoroutineScope(Dispatchers.Main).launch {
                 val episodeData = withContext(Dispatchers.IO) {
-                    fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                    fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                 }
+                val ids = episodeData?.optJSONObject("ids")
                 val episodeObject = if (episodeData != null) {
                     createTraktEpisodeObject(
                         seasonNumber,
                         episode.episodeNumber,
-                        episodeData.getString("title"),
-                        episodeData.getJSONObject("ids").getInt("tmdb"),
-                        episodeData.getJSONObject("ids").getInt("trakt"),
-                        episodeData.getJSONObject("ids").getInt("tvdb"),
-                        episodeData.getJSONObject("ids").getString("imdb")
+                        episodeData.optString("title", ""),
+                        ids?.optInt("tmdb", -1),
+                        ids?.optInt("trakt", -1),
+                        ids?.optInt("tvdb", -1),
+                        ids?.optString("imdb", null)
                     )
                 } else {
                     null
                 }
                 mediaObject = episodeObject
                 withContext(Dispatchers.IO) {
-                    if (isInWatchList) {
-                        traktSync("sync/watchlist/remove", episode, 0, holder, null, null, null, null, null, null, null)
+                    val inWatchlist = episodeWatchlistStatus[episode.episodeNumber] ?: false
+                    if (inWatchlist) {
+                        traktSync("sync/watchlist/remove", episode, 0, holder, null, null, null, null, null, null, null, episodeObject)
                     } else {
-                        traktSync("sync/watchlist", episode, 0, holder, currentDateTime, null, null, null, null, null, null)
+                        traktSync("sync/watchlist", episode, 0, holder, currentDateTime, null, null, null, null, null, null, episodeObject)
                     }
                 }
                 holder.binding.lProgressBar.visibility = View.GONE
@@ -650,32 +696,139 @@ class EpisodeAdapter(
             showWatchOptionsDialog(episode, holder)
         }
 
+        val simklToken = defaultSharedPreferences.getString("simkl_access_token", null)
+        holder.binding.btnSimklWatched.isEnabled = !simklToken.isNullOrEmpty()
+        val isSimklEpWatched = simklWatchedEpisodes.contains(episode.episodeNumber)
+        holder.binding.btnSimklWatched.icon = AppCompatResources.getDrawable(
+            context,
+            if (isSimklEpWatched) R.drawable.ic_done_2 else R.drawable.ic_visibility
+        )
+        holder.binding.btnSimklWatched.text = context.getText(R.string.watched)
+
+        holder.binding.btnSimklWatched.setOnClickListener {
+            val currentlyWatched = simklWatchedEpisodes.contains(episode.episodeNumber)
+            val currentDateTime = SimpleDateFormat(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                Locale.ENGLISH
+            ).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.format(Date())
+
+            val endpoint = if (currentlyWatched) "sync/history/remove" else "sync/history"
+            val epObj = JSONObject().apply {
+                put("number", episode.episodeNumber)
+                if (!currentlyWatched) {
+                    put("watched_at", currentDateTime)
+                }
+            }
+            val seasonObj = JSONObject().apply {
+                put("number", seasonNumber)
+                put("episodes", JSONArray().put(epObj))
+            }
+            val idsObj = JSONObject().apply {
+                put("tmdb", tvShowId)
+                val imdbId = tmdbObject.optJSONObject("external_ids")?.optString("imdb_id", "") ?: ""
+                if (imdbId.isNotEmpty() && imdbId != "null") {
+                    put("imdb", imdbId)
+                }
+            }
+            val showObj = JSONObject().apply {
+                if (!currentlyWatched && showTitle.isNotEmpty()) {
+                    put("title", showTitle)
+                }
+                put("ids", idsObj)
+                put("seasons", JSONArray().put(seasonObj))
+            }
+            val payload = JSONObject().apply {
+                put("shows", JSONArray().put(showObj))
+            }
+
+            holder.binding.lProgressBar.visibility = View.VISIBLE
+            val simklSync = SimklSync(simklToken ?: "", context)
+            simklSync.post(endpoint, payload, object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    Handler(Looper.getMainLooper()).post {
+                        holder.binding.lProgressBar.visibility = View.GONE
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.failed_to_sync, endpoint),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val isSuccess = response.isSuccessful
+                    val msg = response.message
+                    response.close()
+                    if (isSuccess) {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                if (currentlyWatched) {
+                                    simklDb.removeEpisodeFromWatched(tvShowId, seasonNumber, episode.episodeNumber)
+                                } else {
+                                    simklDb.addEpisodeToWatched(0, tvShowId, seasonNumber, episode.episodeNumber, currentDateTime)
+                                }
+                            }
+                            if (!currentlyWatched) {
+                                addItemtoTmdb()
+                            }
+                        }
+                    }
+                    Handler(Looper.getMainLooper()).post {
+                        holder.binding.lProgressBar.visibility = View.GONE
+                        if (isSuccess) {
+                            if (currentlyWatched) {
+                                simklWatchedEpisodes.remove(episode.episodeNumber)
+                            } else {
+                                simklWatchedEpisodes.add(episode.episodeNumber)
+                            }
+                            val adapterPos = holder.bindingAdapterPosition
+                            if (adapterPos != RecyclerView.NO_POSITION) {
+                                notifyItemChanged(adapterPos)
+                            }
+                            Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            })
+        }
+
         holder.binding.btnAddTraktRating.setOnClickListener {
             showRatingDialogTrakt(episode, holder)
         }
 
         holder.binding.btnAddToTraktList.setOnClickListener {
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             holder.binding.lProgressBar.visibility = View.VISIBLE
 
             CoroutineScope(Dispatchers.Main).launch {
                 val episodeData = withContext(Dispatchers.IO) {
-                    fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                    fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                 }
+                val ids = episodeData?.optJSONObject("ids")
                 val episodeObject = if (episodeData != null) {
                     createTraktEpisodeObject(
                         seasonNumber,
                         episode.episodeNumber,
-                        episodeData.getString("title"),
-                        episodeData.getJSONObject("ids").getInt("tmdb"),
-                        episodeData.getJSONObject("ids").getInt("trakt"),
-                        episodeData.getJSONObject("ids").getInt("tvdb"),
-                        episodeData.getJSONObject("ids").getString("imdb")
+                        episodeData.optString("title", ""),
+                        ids?.optInt("tmdb", -1),
+                        ids?.optInt("trakt", -1),
+                        ids?.optInt("tvdb", -1),
+                        ids?.optString("imdb", null)
                     )
                 } else {
                     null
                 }
                 mediaObject = episodeObject
-                val listBottomSheetFragmentTkt = ListBottomSheetFragmentTkt(tvShowId, context, true, "episode", mediaObject?: JSONObject(), tmdbObject, null)
+                val listBottomSheetFragmentTkt = ListBottomSheetFragmentTkt(tvShowId, context, true, "episode", mediaObject ?: JSONObject(), tmdbObject, null)
                 listBottomSheetFragmentTkt.show((context as FragmentActivity).supportFragmentManager, listBottomSheetFragmentTkt.tag)
                 holder.binding.lProgressBar.visibility = View.GONE
             }
@@ -806,56 +959,48 @@ class EpisodeAdapter(
 
     private suspend fun getSeasonsFromTmdbDatabase(showId: Int): List<Int> {
         return withContext(Dispatchers.IO) {
-            val dbHelper = TmdbDetailsDatabaseHelper(context)
-            val db = dbHelper.readableDatabase
-            val cursor = db.query(
-                TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
-                arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
-                "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
-                arrayOf(showId.toString()),
-                null, null, null
-            )
-
-            val seasons = if (cursor.moveToFirst()) {
-                parseSeasonsTmdb(cursor.getString(cursor.getColumnIndexOrThrow(
-                    TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
-                )))
-            } else {
-                emptyList()
+            TmdbDetailsDatabaseHelper(context).use { dbHelper ->
+                dbHelper.readableDatabase.query(
+                    TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
+                    arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
+                    "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
+                    arrayOf(showId.toString()),
+                    null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        parseSeasonsTmdb(cursor.getString(cursor.getColumnIndexOrThrow(
+                            TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
+                        )))
+                    } else {
+                        emptyList()
+                    }
+                }
             }
-
-            cursor.close()
-            db.close()
-            seasons
         }
     }
 
     private suspend fun getEpisodesForSeasonFromTmdbDatabase(showId: Int, seasonNumber: Int): List<Int> {
         return withContext(Dispatchers.IO) {
-            val dbHelper = TmdbDetailsDatabaseHelper(context)
-            val db = dbHelper.readableDatabase
-            val cursor = db.query(
-                TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
-                arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
-                "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
-                arrayOf(showId.toString()),
-                null, null, null
-            )
-
-            val episodes = if (cursor.moveToFirst()) {
-                parseEpisodesForSeasonTmdb(
-                    cursor.getString(cursor.getColumnIndexOrThrow(
-                        TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
-                    )),
-                    seasonNumber
-                )
-            } else {
-                emptyList()
+            TmdbDetailsDatabaseHelper(context).use { dbHelper ->
+                dbHelper.readableDatabase.query(
+                    TmdbDetailsDatabaseHelper.TABLE_TMDB_DETAILS,
+                    arrayOf(TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB),
+                    "${TmdbDetailsDatabaseHelper.COL_TMDB_ID} = ?",
+                    arrayOf(showId.toString()),
+                    null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        parseEpisodesForSeasonTmdb(
+                            cursor.getString(cursor.getColumnIndexOrThrow(
+                                TmdbDetailsDatabaseHelper.SEASONS_EPISODE_SHOW_TMDB
+                            )),
+                            seasonNumber
+                        )
+                    } else {
+                        emptyList()
+                    }
+                }
             }
-
-            cursor.close()
-            db.close()
-            episodes
         }
     }
 
@@ -898,21 +1043,18 @@ class EpisodeAdapter(
         return regex.findAll(seasonsString).map { it.groupValues[1].toInt() }.toList()
     }
 
-    private fun updateIconStates(holder: EpisodeViewHolder) {
+    private fun updateIconStates(holder: EpisodeViewHolder, episodeNumber: Int) {
+        val inWatchlist = episodeWatchlistStatus[episodeNumber] ?: false
+        val inRating = episodeRatingStatus[episodeNumber] ?: false
         holder.binding.apply {
-//            btnAddToTraktCollection.icon = AppCompatResources.getDrawable(
-//                context,
-//                if (isInCollection) R.drawable.ic_collection else R.drawable.ic_collection_border
-//            )
-
             btnAddToTraktWatchlist.icon = AppCompatResources.getDrawable(
                 context,
-                if (isInWatchList) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border
+                if (inWatchlist) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border
             )
 
             btnAddTraktRating.icon = AppCompatResources.getDrawable(
                 context,
-                if (isInRating) R.drawable.ic_thumb_up else R.drawable.ic_thumb_up_border
+                if (inRating) R.drawable.ic_thumb_up else R.drawable.ic_thumb_up_border
             )
         }
     }
@@ -967,15 +1109,26 @@ class EpisodeAdapter(
         }
 
         binding.btnSubmit.setOnClickListener {
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             binding.progressIndicator.visibility = View.VISIBLE
             CoroutineScope(Dispatchers.IO).launch {
-                val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                 val episodeObject = if (episodeData != null) {
+                    val ids = episodeData.optJSONObject("ids")
                     val episodeIds = JSONObject().apply {
-                        put("trakt", episodeData.getJSONObject("ids").getInt("trakt"))
-                        put("tvdb", episodeData.getJSONObject("ids").getInt("tvdb"))
-                        put("imdb", episodeData.getJSONObject("ids").getString("imdb"))
-                        put("tmdb", episodeData.getJSONObject("ids").getInt("tmdb"))
+                        val tr = ids?.optInt("trakt", -1) ?: -1
+                        if (tr > 0) put("trakt", tr)
+                        val tv = ids?.optInt("tvdb", -1) ?: -1
+                        if (tv > 0) put("tvdb", tv)
+                        val im = ids?.optString("imdb", null)
+                        if (!im.isNullOrEmpty()) put("imdb", im)
+                        val tm = ids?.optInt("tmdb", -1) ?: -1
+                        if (tm > 0) put("tmdb", tm)
                     }
 
                     val rating = binding.ratingSlider.value.toInt()
@@ -998,7 +1151,7 @@ class EpisodeAdapter(
                     if (episodeObject != null) {
                         mediaObject = episodeObject
                         val ratedAtE = binding.ratedDate.text.toString()
-                        traktSync("sync/ratings", episode, binding.ratingSlider.value.toInt(), holder, ratedAtE, null, null, null, null, null, null)
+                        traktSync("sync/ratings", episode, binding.ratingSlider.value.toInt(), holder, ratedAtE, null, null, null, null, null, null, episodeObject)
                     }
                     binding.progressIndicator.visibility = View.GONE
                     dialog.dismiss()
@@ -1008,18 +1161,25 @@ class EpisodeAdapter(
 
         binding.btnCancel.setOnClickListener { dialog.dismiss() }
         binding.btnDelete.setOnClickListener {
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             binding.progressIndicator.visibility = View.VISIBLE
             CoroutineScope(Dispatchers.IO).launch {
-                val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
+                val ids = episodeData?.optJSONObject("ids")
                 val episodeObject = if (episodeData != null) {
                     createTraktEpisodeObject(
                         seasonNumber,
                         episode.episodeNumber,
-                        episodeData.getString("title"),
-                        episodeData.getJSONObject("ids").getInt("tmdb"),
-                        episodeData.getJSONObject("ids").getInt("trakt"),
-                        episodeData.getJSONObject("ids").getInt("tvdb"),
-                        episodeData.getJSONObject("ids").getString("imdb")
+                        episodeData.optString("title", ""),
+                        ids?.optInt("tmdb", -1),
+                        ids?.optInt("trakt", -1),
+                        ids?.optInt("tvdb", -1),
+                        ids?.optString("imdb", null)
                     )
                 } else {
                     null
@@ -1028,7 +1188,7 @@ class EpisodeAdapter(
                 withContext(Dispatchers.Main) {
                     if (episodeObject != null) {
                         mediaObject = episodeObject
-                        traktSync("sync/ratings/remove", episode, 0, holder, null, null, null, null, null, null, null)
+                        traktSync("sync/ratings/remove", episode, 0, holder, null, null, null, null, null, null, null, episodeObject)
                     }
                     binding.progressIndicator.visibility = View.GONE
                     dialog.dismiss()
@@ -1086,6 +1246,12 @@ class EpisodeAdapter(
         }
 
         binding.removeHistory.setOnClickListener {
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val dialogBuilder = MaterialAlertDialogBuilder(context)
             dialogBuilder.setTitle(context.getString(R.string.remove_from_history))
             dialogBuilder.setMessage(context.getString(R.string.remove_from_history_confirmation))
@@ -1093,13 +1259,18 @@ class EpisodeAdapter(
                 binding.progressIndicator.visibility = View.VISIBLE
                 CoroutineScope(Dispatchers.Main).launch {
                     val episodeObject = withContext(Dispatchers.IO) {
-                        val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                        val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                         if (episodeData != null) {
+                            val ids = episodeData.optJSONObject("ids")
                             val episodeIds = JSONObject().apply {
-                                put("trakt", episodeData.getJSONObject("ids").getInt("trakt"))
-                                put("tvdb", episodeData.getJSONObject("ids").getInt("tvdb"))
-                                put("imdb", episodeData.getJSONObject("ids").getString("imdb"))
-                                put("tmdb", episodeData.getJSONObject("ids").getInt("tmdb"))
+                                val tr = ids?.optInt("trakt", -1) ?: -1
+                                if (tr > 0) put("trakt", tr)
+                                val tv = ids?.optInt("tvdb", -1) ?: -1
+                                if (tv > 0) put("tvdb", tv)
+                                val im = ids?.optString("imdb", null)
+                                if (!im.isNullOrEmpty()) put("imdb", im)
+                                val tm = ids?.optInt("tmdb", -1) ?: -1
+                                if (tm > 0) put("tmdb", tm)
                             }
 
                             val episodeDetails = JSONObject().apply {
@@ -1116,7 +1287,7 @@ class EpisodeAdapter(
 
                     if (episodeObject != null) {
                         mediaObject = episodeObject
-                        traktSync("sync/history/remove", episode, 0, holder, null, null, null, null, null, null, null)
+                        traktSync("sync/history/remove", episode, 0, holder, null, null, null, null, null, null, null, episodeObject)
                     }
                     binding.progressIndicator.visibility = View.GONE
                     dialog.dismiss()
@@ -1127,25 +1298,36 @@ class EpisodeAdapter(
         }
 
         binding.btnWatchingNow.setOnClickListener {
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             binding.progressIndicator.visibility = View.VISIBLE
             CoroutineScope(Dispatchers.Main).launch {
                 val episodeObject = withContext(Dispatchers.IO) {
-                    val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                    val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                     if (episodeData != null) {
+                        val ids = episodeData.optJSONObject("ids")
                         val episodeIds = JSONObject().apply {
-                            put("trakt", episodeData.getJSONObject("ids").getInt("trakt"))
-                            put("tvdb", episodeData.getJSONObject("ids").getInt("tvdb"))
-                            put("imdb", episodeData.getJSONObject("ids").getString("imdb"))
-                            put("tmdb", episodeData.getJSONObject("ids").getInt("tmdb"))
+                            val tr = ids?.optInt("trakt", -1) ?: -1
+                            if (tr > 0) put("trakt", tr)
+                            val tv = ids?.optInt("tvdb", -1) ?: -1
+                            if (tv > 0) put("tvdb", tv)
+                            val im = ids?.optString("imdb", null)
+                            if (!im.isNullOrEmpty()) put("imdb", im)
+                            val tm = ids?.optInt("tmdb", -1) ?: -1
+                            if (tm > 0) put("tmdb", tm)
                         }
 
-                        val episodeObject = JSONObject().apply {
-                            put("title", episodeData.getString("title"))
+                        val epObject = JSONObject().apply {
+                            put("title", episodeData.optString("title", ""))
                             put("ids", episodeIds)
                         }
 
                         JSONObject().apply {
-                            put("episode", episodeObject)
+                            put("episode", epObject)
                         }
                     } else {
                         null
@@ -1161,7 +1343,7 @@ class EpisodeAdapter(
 
                 if (episodeObject != null) {
                     mediaObject = episodeObject
-                    traktSync("checkin", episode, 0, holder, currentDateTime, null, null, null, null, null, null)
+                    traktSync("checkin", episode, 0, holder, currentDateTime, null, null, null, null, null, null, episodeObject)
                 }
                 binding.progressIndicator.visibility = View.GONE
                 dialog.dismiss()
@@ -1169,6 +1351,12 @@ class EpisodeAdapter(
         }
 
         binding.btnWatchedNow.setOnClickListener {
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             binding.progressIndicator.visibility = View.VISIBLE
             val currentDateTime = SimpleDateFormat(
                 "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
@@ -1178,13 +1366,18 @@ class EpisodeAdapter(
             }.format(Date())
             CoroutineScope(Dispatchers.Main).launch {
                 val episodeObject = withContext(Dispatchers.IO) {
-                    val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                    val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                     if (episodeData != null) {
+                        val ids = episodeData.optJSONObject("ids")
                         val episodeIds = JSONObject().apply {
-                            put("trakt", episodeData.getJSONObject("ids").getInt("trakt"))
-                            put("tvdb", episodeData.getJSONObject("ids").getInt("tvdb"))
-                            put("imdb", episodeData.getJSONObject("ids").getString("imdb"))
-                            put("tmdb", episodeData.getJSONObject("ids").getInt("tmdb"))
+                            val tr = ids?.optInt("trakt", -1) ?: -1
+                            if (tr > 0) put("trakt", tr)
+                            val tv = ids?.optInt("tvdb", -1) ?: -1
+                            if (tv > 0) put("tvdb", tv)
+                            val im = ids?.optString("imdb", null)
+                            if (!im.isNullOrEmpty()) put("imdb", im)
+                            val tm = ids?.optInt("tmdb", -1) ?: -1
+                            if (tm > 0) put("tmdb", tm)
                         }
 
                         val episodeDetails = JSONObject().apply {
@@ -1202,7 +1395,7 @@ class EpisodeAdapter(
 
                 if (episodeObject != null) {
                     mediaObject = episodeObject
-                    traktSync("sync/history", episode, 0, holder, currentDateTime, null, null, null, null, null, null)
+                    traktSync("sync/history", episode, 0, holder, currentDateTime, null, null, null, null, null, null, episodeObject)
                 }
                 binding.progressIndicator.visibility = View.GONE
                 dialog.dismiss()
@@ -1210,16 +1403,27 @@ class EpisodeAdapter(
         }
 
         binding.btnWatchedAtRelease.setOnClickListener {
+            val token = tktaccessToken
+            if (token.isNullOrEmpty()) {
+                holder.binding.lProgressBar.visibility = View.GONE
+                Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             binding.progressIndicator.visibility = View.VISIBLE
             CoroutineScope(Dispatchers.Main).launch {
                 val episodeObject = withContext(Dispatchers.IO) {
-                    val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                    val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                     if (episodeData != null) {
+                        val ids = episodeData.optJSONObject("ids")
                         val episodeIds = JSONObject().apply {
-                            put("trakt", episodeData.getJSONObject("ids").getInt("trakt"))
-                            put("tvdb", episodeData.getJSONObject("ids").getInt("tvdb"))
-                            put("imdb", episodeData.getJSONObject("ids").getString("imdb"))
-                            put("tmdb", episodeData.getJSONObject("ids").getInt("tmdb"))
+                            val tr = ids?.optInt("trakt", -1) ?: -1
+                            if (tr > 0) put("trakt", tr)
+                            val tv = ids?.optInt("tvdb", -1) ?: -1
+                            if (tv > 0) put("tvdb", tv)
+                            val im = ids?.optString("imdb", null)
+                            if (!im.isNullOrEmpty()) put("imdb", im)
+                            val tm = ids?.optInt("tmdb", -1) ?: -1
+                            if (tm > 0) put("tmdb", tm)
                         }
 
                         val episodeDetails = JSONObject().apply {
@@ -1237,7 +1441,7 @@ class EpisodeAdapter(
 
                 if (episodeObject != null) {
                     mediaObject = episodeObject
-                    traktSync("sync/history", episode, 0, holder, "Release", null, null, null, null, null, null)
+                    traktSync("sync/history", episode, 0, holder, "Release", null, null, null, null, null, null, episodeObject)
                 }
                 binding.progressIndicator.visibility = View.GONE
                 dialog.dismiss()
@@ -1254,16 +1458,26 @@ class EpisodeAdapter(
         binding.btnSave.setOnClickListener {
             val selectedDate = binding.etSelectedDate.text.toString()
             if (selectedDate.isNotEmpty()) {
+                val token = tktaccessToken
+                if (token.isNullOrEmpty()) {
+                    Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 binding.progressIndicator.visibility = View.VISIBLE
                 CoroutineScope(Dispatchers.Main).launch {
                     val episodeObject = withContext(Dispatchers.IO) {
-                        val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, tktaccessToken!!)
+                        val episodeData = fetchEpisodeData(traktId, seasonNumber, episode.episodeNumber, token)
                         if (episodeData != null) {
+                            val ids = episodeData.optJSONObject("ids")
                             val episodeIds = JSONObject().apply {
-                                put("trakt", episodeData.getJSONObject("ids").getInt("trakt"))
-                                put("tvdb", episodeData.getJSONObject("ids").getInt("tvdb"))
-                                put("imdb", episodeData.getJSONObject("ids").getString("imdb"))
-                                put("tmdb", episodeData.getJSONObject("ids").getInt("tmdb"))
+                                val tr = ids?.optInt("trakt", -1) ?: -1
+                                if (tr > 0) put("trakt", tr)
+                                val tv = ids?.optInt("tvdb", -1) ?: -1
+                                if (tv > 0) put("tvdb", tv)
+                                val im = ids?.optString("imdb", null)
+                                if (!im.isNullOrEmpty()) put("imdb", im)
+                                val tm = ids?.optInt("tmdb", -1) ?: -1
+                                if (tm > 0) put("tmdb", tm)
                             }
 
                             val episodeDetails = JSONObject().apply {
@@ -1281,7 +1495,7 @@ class EpisodeAdapter(
 
                     if (episodeObject != null) {
                         mediaObject = episodeObject
-                        traktSync("sync/history", episode, 0, holder, selectedDate, null, null, null, null, null, null)
+                        traktSync("sync/history", episode, 0, holder, selectedDate, null, null, null, null, null, null, episodeObject)
                     }
                     binding.progressIndicator.visibility = View.GONE
                     dialog.dismiss()
@@ -1453,20 +1667,22 @@ class EpisodeAdapter(
                 .build()
 
             try {
-                val response = client.newCall(request).execute()
-                val responseBody = response.body?.string()
-                if (!response.isSuccessful || responseBody.isNullOrEmpty()) {
-                    null
-                } else {
-                    val jsonResponse = JSONObject(responseBody)
-                    JSONObject().apply {
-                        put("season", jsonResponse.getInt("season"))
-                        put("number", jsonResponse.getInt("number"))
-                        put("title", jsonResponse.getString("title"))
-                        put("ids", jsonResponse.getJSONObject("ids"))
-                        put("traktid", jsonResponse.getJSONObject("ids").getInt("trakt"))
-                        put("tvdbid", jsonResponse.getJSONObject("ids").getInt("tvdb"))
-                        put("imdbid", jsonResponse.getJSONObject("ids").getString("imdb"))
+                client.newCall(request).execute().use { response ->
+                    val responseBody = response.body?.string()
+                    if (!response.isSuccessful || responseBody.isNullOrEmpty()) {
+                        null
+                    } else {
+                        val jsonResponse = JSONObject(responseBody)
+                        val idsObj = jsonResponse.optJSONObject("ids")
+                        JSONObject().apply {
+                            put("season", jsonResponse.optInt("season", seasonNumber))
+                            put("number", jsonResponse.optInt("number", episodeNumber))
+                            put("title", jsonResponse.optString("title", ""))
+                            put("ids", idsObj ?: JSONObject())
+                            put("traktid", idsObj?.optInt("trakt", -1) ?: -1)
+                            put("tvdbid", idsObj?.optInt("tvdb", -1) ?: -1)
+                            put("imdbid", idsObj?.optString("imdb", ""))
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -1476,9 +1692,14 @@ class EpisodeAdapter(
         }
     }
 
-    private fun traktSync(endpoint: String, episode: Episode, rating: Int, holder: EpisodeViewHolder, collectedAt: String?, mediaType: String?, resolution: String?, hdr: String?, audio: String?, audioChannels: String?, is3D: Boolean?) {
-        val traktApiService = TraktSync(tktaccessToken!!, context)
-        val jsonBody = mediaObject ?: JSONObject()
+    private fun traktSync(endpoint: String, episode: Episode, rating: Int, holder: EpisodeViewHolder, collectedAt: String?, mediaType: String?, resolution: String?, hdr: String?, audio: String?, audioChannels: String?, is3D: Boolean?, bodyToSync: JSONObject? = null) {
+        val token = tktaccessToken
+        if (token.isNullOrEmpty()) {
+            Toast.makeText(context, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val traktApiService = TraktSync(token, context)
+        val jsonBody = bodyToSync ?: mediaObject ?: JSONObject()
         traktApiService.post(endpoint, jsonBody, object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Handler(Looper.getMainLooper()).post {
@@ -1491,11 +1712,11 @@ class EpisodeAdapter(
                 Handler(Looper.getMainLooper()).post {
                     val message = if (response.isSuccessful) {
                         CoroutineScope(Dispatchers.Main).launch {
+                            updateBoolean(endpoint, episode.episodeNumber)
                             updateTraktButtonsUI(endpoint, holder)
                             withContext(Dispatchers.IO) {
                                 handleDatabaseUpdate(endpoint, episode, rating, collectedAt, mediaType, resolution, hdr, audio, audioChannels, is3D)
                                 addItemtoTmdb()
-                                updateBoolean(endpoint)
                             }
                         }
                         context.getString(R.string.success)
@@ -1508,14 +1729,12 @@ class EpisodeAdapter(
         })
     }
 
-    private fun updateBoolean(endpoint: String) {
+    private fun updateBoolean(endpoint: String, episodeNumber: Int) {
         when (endpoint) {
-            "sync/watchlist" -> isInWatchList = true
-            "sync/watchlist/remove" -> isInWatchList = false
-//            "sync/collection" -> isInCollection = true
-//            "sync/collection/remove" -> isInCollection = false
-            "sync/ratings" -> isInRating = true
-            "sync/ratings/remove" -> isInRating = false
+            "sync/watchlist" -> episodeWatchlistStatus[episodeNumber] = true
+            "sync/watchlist/remove" -> episodeWatchlistStatus[episodeNumber] = false
+            "sync/ratings" -> episodeRatingStatus[episodeNumber] = true
+            "sync/ratings/remove" -> episodeRatingStatus[episodeNumber] = false
         }
     }
 
@@ -1533,18 +1752,6 @@ class EpisodeAdapter(
                     R.drawable.ic_bookmark_border
                 )
             }
-//            "sync/collection" -> {
-//                holder.binding.btnAddToTraktCollection.icon = ContextCompat.getDrawable(
-//                    context,
-//                    R.drawable.ic_collection
-//                )
-//            }
-//            "sync/collection/remove" -> {
-//                holder.binding.btnAddToTraktCollection.icon = ContextCompat.getDrawable(
-//                    context,
-//                    R.drawable.ic_collection_border
-//                )
-//            }
             "sync/ratings" -> {
                 holder.binding.btnAddTraktRating.icon = ContextCompat.getDrawable(
                     context,
@@ -1647,16 +1854,16 @@ class EpisodeAdapter(
         episodeSeason: Int,
         episodeNumber: Int,
         episodeTitle: String,
-        episodeTmdbId: Int,
-        episodeTraktId: Int,
-        episodeTvdbId: Int,
-        episodeImdbId: String
+        episodeTmdbId: Int? = null,
+        episodeTraktId: Int? = null,
+        episodeTvdbId: Int? = null,
+        episodeImdbId: String? = null
     ): JSONObject {
         val episodeIds = JSONObject().apply {
-            put("trakt", episodeTraktId)
-            put("tvdb", episodeTvdbId)
-            put("imdb", episodeImdbId)
-            put("tmdb", episodeTmdbId)
+            if (episodeTraktId != null && episodeTraktId > 0) put("trakt", episodeTraktId)
+            if (episodeTvdbId != null && episodeTvdbId > 0) put("tvdb", episodeTvdbId)
+            if (!episodeImdbId.isNullOrEmpty()) put("imdb", episodeImdbId)
+            if (episodeTmdbId != null && episodeTmdbId > 0) put("tmdb", episodeTmdbId)
         }
 
         val episodeObject = JSONObject().apply {

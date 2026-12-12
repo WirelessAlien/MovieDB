@@ -111,8 +111,10 @@ import com.wirelessalien.android.moviedb.helper.EpisodeReminderDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
 import com.wirelessalien.android.moviedb.listener.AdapterDataChangedListener
 import com.wirelessalien.android.moviedb.tmdb.GetTmdbDetailsSaved
+import com.wirelessalien.android.moviedb.simkl.SimklAutoSyncManager
 import com.wirelessalien.android.moviedb.trakt.TraktAutoSyncManager
 import com.wirelessalien.android.moviedb.work.GetTmdbTvDetailsWorker
+import com.wirelessalien.android.moviedb.work.SimklAutoSyncWorker
 import com.wirelessalien.android.moviedb.work.TktAutoSyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -157,7 +159,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
     private lateinit var chipInfos: MutableList<ChipInfo>
     private val gson = Gson()
 
-    override fun onAdapterDataChangedListener() {
+    override fun onAdapterDataChangedListener(isFullAppData: Boolean) {
         updateShowViewAdapter()
     }
 
@@ -253,8 +255,34 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 menuInflater.inflate(R.menu.tkt_auto_sync_menu, menu)
             }
 
-            override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+            override fun onMenuItemSelected (menuItem: MenuItem): Boolean {
                 return when (menuItem.itemId) {
+
+                    R.id.action_wrapped -> {
+                        val appContext = context?.applicationContext ?: return true
+                        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                        val targetYear = if (currentYear >= 2026) currentYear else 2026
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val hasData = withContext(Dispatchers.IO) {
+                                com.wirelessalien.android.moviedb.helper.WrappedHelper(appContext).hasDataForYear(targetYear)
+                            }
+                            val safeContext = context ?: return@launch
+                            if (!isAdded) return@launch
+                            if (hasData) {
+                                val intent = Intent(safeContext, com.wirelessalien.android.moviedb.activity.YearWrappedActivity::class.java).apply {
+                                    putExtra("year", targetYear)
+                                }
+                                startActivity(intent)
+                            } else {
+                                Toast.makeText(
+                                    safeContext,
+                                    getString(R.string.wrapped_no_data, targetYear),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        true
+                    }
 
                     R.id.action_search -> {
                         activityBinding.searchView.show()
@@ -316,7 +344,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                     }
 
                     R.id.action_auto_sync -> {
-                        showTraktSyncDialog()
+                        showAutoSyncDialog()
                         true
                     }
 
@@ -735,12 +763,12 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         activityBinding.toggleButtonGroup.root.visibility = View.GONE
 
         when (binding.chipGroup.checkedChipId) {
-            R.id.chipUpcoming -> {
-                // Hide the FAB if the "Upcoming" chip is checked
+            R.id.chipUpcoming, R.id.chipWatched, R.id.chipOnHold, R.id.chipDropped, R.id.chipPlanToWatch -> {
                 activityBinding.fab.visibility = View.GONE
                 activityBinding.fab2.visibility = View.GONE
             }
             R.id.chipWatching -> {
+                activityBinding.fab2.visibility = View.GONE
                 if (preferences.getBoolean("key_show_continue_watching", true)) {
                     activityBinding.fab.visibility = View.GONE
                 } else {
@@ -757,6 +785,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 activityBinding.fab.setImageResource(R.drawable.ic_filter_list)
                 activityBinding.fab.visibility = View.VISIBLE
                 activityBinding.fab.isEnabled = true
+                activityBinding.fab2.visibility = View.VISIBLE
                 activityBinding.fab.setOnClickListener {
                     val intent = Intent(requireContext().applicationContext, FilterActivity::class.java)
                     intent.putExtra("prefs_name", FilterActivity.FILTER_PREFERENCES)
@@ -1046,55 +1075,119 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         }
     }
 
-    private fun showTraktSyncDialog() {
+    private fun showAutoSyncDialog() {
         val binding = DialogTraktSyncMinimalBinding.inflate(LayoutInflater.from(requireContext()))
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setView(binding.root)
             .create()
 
-        // Check if worker is running
         val workManager = WorkManager.getInstance(requireContext())
+        var isTraktRunning = false
+        var isSimklRunning = false
+        var selectedProvider = if (preferences.getString("sync_provider", "local") == "simkl") "simkl" else "trakt"
+
+        fun updateDialogForProvider(provider: String) {
+            selectedProvider = provider
+            val traktToken = preferences.getString("trakt_access_token", null)
+            val simklToken = preferences.getString("simkl_access_token", null)
+
+            if (provider == "simkl") {
+                binding.tvSyncTitle.setText(R.string.sync_with_simkl)
+                binding.tvSyncSubtitle.setText(R.string.auto_simkl_des1)
+                binding.tvSyncDesc.setText(R.string.minimal_simkl_sync_desc)
+                binding.btnLogin.setText(R.string.simkl_login_required_1)
+                val hasToken = !simklToken.isNullOrEmpty()
+                binding.btnOk.isEnabled = hasToken
+                binding.btnLogin.visibility = if (hasToken) View.GONE else View.VISIBLE
+                binding.btnCancelWorker.visibility = if (isSimklRunning) View.VISIBLE else View.GONE
+            } else {
+                binding.tvSyncTitle.setText(R.string.sync_with_trakt)
+                binding.tvSyncSubtitle.setText(R.string.auto_tkt_des1)
+                binding.tvSyncDesc.setText(R.string.minimal_tkt_sync_desc)
+                binding.btnLogin.setText(R.string.trakt_login_required_1)
+                val hasToken = !traktToken.isNullOrEmpty()
+                binding.btnOk.isEnabled = hasToken
+                binding.btnLogin.visibility = if (hasToken) View.GONE else View.VISIBLE
+                binding.btnCancelWorker.visibility = if (isTraktRunning) View.VISIBLE else View.GONE
+            }
+        }
+
         workManager.getWorkInfosForUniqueWorkLiveData(TktAutoSyncWorker.WORK_NAME)
             .observe(viewLifecycleOwner) { workInfoList ->
                 val workInfo = workInfoList?.firstOrNull()
-                val isWorkRunning = workInfo?.state == WorkInfo.State.RUNNING
-
-                binding.btnCancelWorker.visibility = if (isWorkRunning) View.VISIBLE else View.GONE
+                isTraktRunning = workInfo?.state == WorkInfo.State.RUNNING || workInfo?.state == WorkInfo.State.ENQUEUED
+                if (selectedProvider == "trakt") {
+                    binding.btnCancelWorker.visibility = if (isTraktRunning) View.VISIBLE else View.GONE
+                }
             }
 
+        workManager.getWorkInfosForUniqueWorkLiveData(SimklAutoSyncWorker.WORK_NAME)
+            .observe(viewLifecycleOwner) { workInfoList ->
+                val workInfo = workInfoList?.firstOrNull()
+                isSimklRunning = workInfo?.state == WorkInfo.State.RUNNING || workInfo?.state == WorkInfo.State.ENQUEUED
+                if (selectedProvider == "simkl") {
+                    binding.btnCancelWorker.visibility = if (isSimklRunning) View.VISIBLE else View.GONE
+                }
+            }
 
-        if (accessToken == null) {
-            binding.btnOk.isEnabled = false
-            binding.btnLogin.visibility = View.VISIBLE
-        } else {
-            binding.btnOk.isEnabled = true
-            binding.btnLogin.visibility = View.GONE
+        binding.toggleSyncProvider.check(
+            if (selectedProvider == "simkl") R.id.btnSimklProvider else R.id.btnTraktProvider
+        )
+        updateDialogForProvider(selectedProvider)
+
+        binding.toggleSyncProvider.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                when (checkedId) {
+                    R.id.btnTraktProvider -> updateDialogForProvider("trakt")
+                    R.id.btnSimklProvider -> updateDialogForProvider("simkl")
+                }
+            }
         }
 
         binding.btnLogin.setOnClickListener {
-            LoginFragmentTkt().show(childFragmentManager, "LoginFragmentTkt")
+            if (selectedProvider == "simkl") {
+                LoginFragmentSimkl().show(childFragmentManager, "LoginFragmentSimkl")
+            } else {
+                LoginFragmentTkt().show(childFragmentManager, "LoginFragmentTkt")
+            }
             dialog.dismiss()
         }
 
         binding.btnCancelWorker.setOnClickListener {
-            workManager.cancelUniqueWork(TktAutoSyncWorker.WORK_NAME)
+            if (selectedProvider == "simkl") {
+                workManager.cancelUniqueWork(SimklAutoSyncWorker.WORK_NAME)
+            } else {
+                workManager.cancelUniqueWork(TktAutoSyncWorker.WORK_NAME)
+            }
             binding.btnCancelWorker.visibility = View.GONE
         }
 
         binding.btnOk.setOnClickListener {
+            val appContext = context?.applicationContext ?: return@setOnClickListener
             CoroutineScope(Dispatchers.Main).launch {
                 binding.progressBar.visibility = View.VISIBLE
                 binding.btnOk.isEnabled = false
                 binding.btnCancelWorker.isEnabled = false
+                binding.btnTraktProvider.isEnabled = false
+                binding.btnSimklProvider.isEnabled = false
 
-                val syncManager = TraktAutoSyncManager(requireContext())
-                syncManager.syncMediaToTrakt()
+                if (selectedProvider == "simkl") {
+                    val syncManager = SimklAutoSyncManager(appContext)
+                    syncManager.syncMediaToSimkl()
+                    SimklAutoSyncWorker.setupPeriodicSync(appContext)
+                } else {
+                    val syncManager = TraktAutoSyncManager(appContext)
+                    syncManager.syncMediaToTrakt()
+                    TktAutoSyncWorker.setupPeriodicSync(appContext)
+                }
 
+                if (!isAdded) return@launch
                 binding.progressBar.visibility = View.GONE
                 binding.btnOk.isEnabled = true
                 binding.btnCancelWorker.isEnabled = true
-                setupTraktAutoSync()
-                dialog.dismiss()
+                binding.btnTraktProvider.isEnabled = true
+                binding.btnSimklProvider.isEnabled = true
+                if (dialog.isShowing) dialog.dismiss()
             }
         }
 
@@ -1905,14 +1998,19 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                     } else {
                         MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE
                     }
-                    val simpleDateFormat = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+                    val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+                    val legacyDateFormat = SimpleDateFormat("dd-MM-yyyy", Locale.US).apply { isLenient = false }
                     fun parseDate(obj: JSONObject): Date {
                         val dateString = obj.optString(dateField)
                         return if (dateString.isNotEmpty()) {
                             try {
-                                simpleDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
+                                isoDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
                             } catch (e: ParseException) {
-                                Date(Long.MIN_VALUE)
+                                try {
+                                    legacyDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
+                                } catch (e2: ParseException) {
+                                    Date(Long.MIN_VALUE)
+                                }
                             }
                         } else {
                             Date(Long.MIN_VALUE)
@@ -2141,7 +2239,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
 
                         if (cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_MOVIE)) != 1) {
                             put(ShowBaseAdapter.KEY_NAME,
-                                cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_TITLE)))
+                                cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_TITLE)))
                             put(ShowBaseAdapter.KEY_DATE_SERIES,
                                 cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_RELEASE_DATE)))
                         }

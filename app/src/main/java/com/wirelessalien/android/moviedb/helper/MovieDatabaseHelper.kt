@@ -32,6 +32,8 @@ import android.view.LayoutInflater
 import android.widget.ArrayAdapter
 import android.widget.RadioGroup
 import android.widget.Toast
+import android.view.View
+import com.wirelessalien.android.moviedb.databinding.DialogProgressIndicatorBinding
 import androidx.core.view.isVisible
 import androidx.documentfile.provider.DocumentFile
 import com.google.android.material.chip.Chip
@@ -324,6 +326,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         val jsonChip = customView.findViewById<Chip>(R.id.chip_json)
         val dbChip = customView.findViewById<Chip>(R.id.chip_db)
         val csvChip = customView.findViewById<Chip>(R.id.chip_csv)
+        val zipChip = customView.findViewById<Chip>(R.id.chip_zip)
         val csvExportOptions = customView.findViewById<RadioGroup>(R.id.csv_export_options)
 
         csvChip.setOnCheckedChangeListener { _, isChecked ->
@@ -340,6 +343,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                 val isJson = jsonChip.isChecked
                 val isDb = dbChip.isChecked
                 val isCsv = csvChip.isChecked
+                val isZip = zipChip?.isChecked == true
                 val isMoviesOnly = csvExportOptions.checkedRadioButtonId == R.id.radio_movies_only
 
                 if (isCsv && csvExportOptions.checkedRadioButtonId == -1) {
@@ -348,23 +352,46 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                 }
 
                 if (exportDirectoryUri != null) {
-                    exportToUri(context, exportDirectoryUri, isJson, isDb, isCsv, isMoviesOnly)
+                    exportToUri(context, exportDirectoryUri, isJson, isDb, isCsv, isZip, isMoviesOnly)
                     Log.d("Export", "Exporting to URI")
                 } else if (exportDirectory != null) {
-                    exportToDirectory(context, exportDirectory, isJson, isDb, isCsv, isMoviesOnly)
+                    exportToDirectory(context, exportDirectory, isJson, isDb, isCsv, isZip, isMoviesOnly)
                     Log.d("Export", "Exporting to DIR")
                 } else {
-                    promptUserToSaveFile(context, isJson, isDb, isCsv, isMoviesOnly)
+                    promptUserToSaveFile(context, isJson, isDb, isCsv, isZip, isMoviesOnly)
                 }
             }
             .setNegativeButton(context.getString(R.string.cancel)) { dialogInterface, _ -> dialogInterface.cancel() }
         builder.show()
     }
 
-    private fun exportToUri(context: Context, exportDirectoryUri: String, isJson: Boolean, isDb: Boolean, isCsv: Boolean, isMoviesOnly: Boolean) {
+    private fun exportToUri(context: Context, exportDirectoryUri: String, isJson: Boolean, isDb: Boolean, isCsv: Boolean, isZip: Boolean, isMoviesOnly: Boolean) {
         val documentFile = DocumentFile.fromTreeUri(context, Uri.parse(exportDirectoryUri))
         val simpleDateFormat = SimpleDateFormat("dd-MM-yy-kk-mm", Locale.US)
         when {
+            isZip -> {
+                CoroutineScope(Dispatchers.IO).launch {
+                    val fileExtension = ".zip"
+                    val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
+                    try {
+                        val newFile = documentFile?.createFile("application/zip", fileName)
+                        val outputStream = context.contentResolver.openOutputStream(newFile!!.uri)
+                        outputStream?.use {
+                            AppDataZipHelper.exportAppDataToZip(context, it)
+                        }
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + fileName, Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        withContext(Dispatchers.Main) {
+                            if (context is ExportActivity) {
+                                context.promptUserToSaveFile(fileName, isJson = false, isCsv = false, isMovieOnly = false, isZip = true)
+                            }
+                        }
+                    }
+                }
+            }
             isJson -> {
                 CoroutineScope(Dispatchers.IO).launch {
                     val fileContent = getJSONExportString(readableDatabase)
@@ -383,7 +410,9 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                     } catch (e: IOException) {
                         e.printStackTrace()
                         withContext(Dispatchers.Main) {
-                            (context as ExportActivity).promptUserToSaveFile(fileName, isJson = true, isCsv = false, isMovieOnly = false)
+                            if (context is ExportActivity) {
+                                context.promptUserToSaveFile(fileName, isJson = true, isCsv = false, isMovieOnly = false, isZip = false)
+                            }
                         }
                     }
                 }
@@ -400,19 +429,17 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, context.resources.getString(R.string.database_not_found), Toast.LENGTH_SHORT).show()
                             }
+                            return@launch
                         }
 
+                        AppDataZipHelper.checkpointDatabase(currentDb)
                         val newFile = documentFile?.createFile("application/octet-stream", exportDBPath)
                         val outputStream = context.contentResolver.openOutputStream(newFile!!.uri)
-                        val fileChannel = FileInputStream(currentDb).channel
-                        val buffer = ByteBuffer.allocate(fileChannel.size().toInt())
-                        fileChannel.read(buffer)
-                        buffer.flip()
-                        val byteArray = ByteArray(buffer.remaining())
-                        buffer[byteArray]
-                        outputStream?.use {
-                            it.write(byteArray)
-                            it.flush()
+                        FileInputStream(currentDb).use { fis ->
+                            outputStream?.use { fos ->
+                                fis.copyTo(fos)
+                                fos.flush()
+                            }
                         }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + exportDBPath, Toast.LENGTH_SHORT).show()
@@ -421,7 +448,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                         e.printStackTrace()
                         withContext(Dispatchers.Main) {
                             if (context is ExportActivity) {
-                                context.promptUserToSaveFile(exportDBPath, isJson = false, isCsv = false, isMovieOnly = false)
+                                context.promptUserToSaveFile(exportDBPath, isJson = false, isCsv = false, isMovieOnly = false, isZip = false)
                             }
                         }
                     }
@@ -445,7 +472,9 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                     } catch (e: IOException) {
                         e.printStackTrace()
                         withContext(Dispatchers.Main) {
-                            (context as ExportActivity).promptUserToSaveFile(fileName, isJson = false, isCsv = true, isMovieOnly = isMoviesOnly)
+                            if (context is ExportActivity) {
+                                context.promptUserToSaveFile(fileName, isJson = false, isCsv = true, isMovieOnly = isMoviesOnly, isZip = false)
+                            }
                         }
                     }
                 }
@@ -453,9 +482,31 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         }
     }
 
-    private fun exportToDirectory(context: Context, exportDirectory: File, isJson: Boolean, isDb: Boolean, isCsv: Boolean, isMoviesOnly: Boolean) {
+    private fun exportToDirectory(context: Context, exportDirectory: File, isJson: Boolean, isDb: Boolean, isCsv: Boolean, isZip: Boolean, isMoviesOnly: Boolean) {
         val simpleDateFormat = SimpleDateFormat("dd-MM-yy-kk-mm-ss-SSS", Locale.US)
         when {
+            isZip -> {
+                CoroutineScope(Dispatchers.IO).launch {
+                    val fileExtension = ".zip"
+                    val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
+                    try {
+                        val file = File(exportDirectory, fileName)
+                        FileOutputStream(file).use {
+                            AppDataZipHelper.exportAppDataToZip(context, it)
+                        }
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + fileName, Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        withContext(Dispatchers.Main) {
+                            if (context is ExportActivity) {
+                                context.promptUserToSaveFile(fileName, isJson = false, isCsv = false, isMovieOnly = false, isZip = true)
+                            }
+                        }
+                    }
+                }
+            }
             isJson -> {
                 CoroutineScope(Dispatchers.IO).launch {
                     val fileContent = getJSONExportString(readableDatabase)
@@ -463,17 +514,19 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                     val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
                     try {
                         val file = File(exportDirectory, fileName)
-                        val bufferedOutputStream = BufferedOutputStream(FileOutputStream(file))
-                        bufferedOutputStream.write(fileContent.toByteArray())
-                        bufferedOutputStream.flush()
-                        bufferedOutputStream.close()
+                        BufferedOutputStream(FileOutputStream(file)).use { bufferedOutputStream ->
+                            bufferedOutputStream.write(fileContent.toByteArray())
+                            bufferedOutputStream.flush()
+                        }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + fileName, Toast.LENGTH_SHORT).show()
                         }
                     } catch (e: IOException) {
                         e.printStackTrace()
                         withContext(Dispatchers.Main) {
-                            (context as ExportActivity).promptUserToSaveFile(fileName, isJson = true, isCsv = false, isMovieOnly = false)
+                            if (context is ExportActivity) {
+                                context.promptUserToSaveFile(fileName, isJson = true, isCsv = false, isMovieOnly = false, isZip = false)
+                            }
                         }
                     }
                 }
@@ -490,19 +543,17 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, context.resources.getString(R.string.database_not_found), Toast.LENGTH_SHORT).show()
                             }
+                            return@launch
                         }
 
+                        AppDataZipHelper.checkpointDatabase(currentDb)
                         val exportDB = File(exportDirectory, exportDBPath)
-                        val bufferedOutputStream = BufferedOutputStream(FileOutputStream(exportDB))
-                        val fileChannel = FileInputStream(currentDb).channel
-                        val buffer = ByteBuffer.allocate(fileChannel.size().toInt())
-                        fileChannel.read(buffer)
-                        buffer.flip()
-                        val byteArray = ByteArray(buffer.remaining())
-                        buffer[byteArray]
-                        bufferedOutputStream.write(byteArray)
-                        bufferedOutputStream.flush()
-                        bufferedOutputStream.close()
+                        FileInputStream(currentDb).use { fis ->
+                            BufferedOutputStream(FileOutputStream(exportDB)).use { bufferedOutputStream ->
+                                fis.copyTo(bufferedOutputStream)
+                                bufferedOutputStream.flush()
+                            }
+                        }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + exportDBPath, Toast.LENGTH_SHORT).show()
                         }
@@ -510,7 +561,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                         e.printStackTrace()
                         withContext(Dispatchers.Main) {
                             if (context is ExportActivity) {
-                                context.promptUserToSaveFile(exportDBPath, isJson = false, isCsv = false, isMovieOnly = false)
+                                context.promptUserToSaveFile(exportDBPath, isJson = false, isCsv = false, isMovieOnly = false, isZip = false)
                             }
                         }
                     }
@@ -523,17 +574,19 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                     val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
                     try {
                         val file = File(exportDirectory, fileName)
-                        val bufferedOutputStream = BufferedOutputStream(FileOutputStream(file))
-                        bufferedOutputStream.write(fileContent.toByteArray())
-                        bufferedOutputStream.flush()
-                        bufferedOutputStream.close()
+                        BufferedOutputStream(FileOutputStream(file)).use { bufferedOutputStream ->
+                            bufferedOutputStream.write(fileContent.toByteArray())
+                            bufferedOutputStream.flush()
+                        }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + fileName, Toast.LENGTH_SHORT).show()
                         }
                     } catch (e: IOException) {
                         e.printStackTrace()
                         withContext(Dispatchers.Main) {
-                            (context as ExportActivity).promptUserToSaveFile(fileName, isJson = false, isCsv = true, isMovieOnly = isMoviesOnly)
+                            if (context is ExportActivity) {
+                                context.promptUserToSaveFile(fileName, isJson = false, isCsv = true, isMovieOnly = isMoviesOnly, isZip = false)
+                            }
                         }
                     }
                 }
@@ -541,23 +594,28 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         }
     }
 
-    private fun promptUserToSaveFile(context: Context, isJson: Boolean, isDb: Boolean, isCsv: Boolean, isMoviesOnly: Boolean) {
+    private fun promptUserToSaveFile(context: Context, isJson: Boolean, isDb: Boolean, isCsv: Boolean, isZip: Boolean, isMoviesOnly: Boolean) {
         val simpleDateFormat = SimpleDateFormat("dd-MM-yy-kk-mm", Locale.US)
         when {
+            isZip -> {
+                val fileExtension = ".zip"
+                val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
+                (context as ExportActivity).promptUserToSaveFile(fileName, isJson = false, isCsv = false, isMovieOnly = false, isZip = true)
+            }
             isJson -> {
                 val fileExtension = ".json"
                 val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
-                (context as ExportActivity).promptUserToSaveFile(fileName, isJson = true, isCsv = false, isMovieOnly = false)
+                (context as ExportActivity).promptUserToSaveFile(fileName, isJson = true, isCsv = false, isMovieOnly = false, isZip = false)
             }
             isDb -> {
                 val fileExtension = ".db"
                 val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
-                (context as ExportActivity).promptUserToSaveFile(fileName, isJson = false, isCsv = false, isMovieOnly = false)
+                (context as ExportActivity).promptUserToSaveFile(fileName, isJson = false, isCsv = false, isMovieOnly = false, isZip = false)
             }
             isCsv -> {
                 val fileExtension = ".csv"
                 val fileName = DATABASE_FILE_NAME + simpleDateFormat.format(Date()) + fileExtension
-                (context as ExportActivity).promptUserToSaveFile(fileName, isJson = false, isCsv = true, isMovieOnly = isMoviesOnly)
+                (context as ExportActivity).promptUserToSaveFile(fileName, isJson = false, isCsv = true, isMovieOnly = isMoviesOnly, isZip = false)
             }
         }
     }
@@ -573,10 +631,12 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         val downloadPath = context.cacheDir.path
         val directory = File(downloadPath)
         val files = directory.listFiles { pathname: File ->
-            // Only show database and csv
+            // Only show database, csv and zip
             val name = pathname.name
-            name.endsWith(".db") || name.endsWith(".csv")
-        }
+            name.endsWith(".db", ignoreCase = true) ||
+                name.endsWith(".csv", ignoreCase = true) ||
+                name.endsWith(".zip", ignoreCase = true)
+        } ?: emptyArray()
         val fileAdapter = ArrayAdapter<String>(context, android.R.layout.select_dialog_singlechoice)
         for (file in files) {
             fileAdapter.add(file.name)
@@ -592,143 +652,208 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                 val exportDBPath = fileAdapter.getItem(which)
                 if (exportDBPath == null) {
                     Toast.makeText(context, context.resources.getString(R.string.file_not_found_exception), Toast.LENGTH_SHORT).show()
-                } else if (fileAdapter.getItem(which)!!.endsWith(".db")) {
+                } else if (exportDBPath.endsWith(".db", ignoreCase = true)) {
+                    
+                    val binding = DialogProgressIndicatorBinding.inflate(LayoutInflater.from(context))
+                    binding.progressText.text = context.getString(R.string.importing)
+                    binding.progressIndicator.isIndeterminate = true
+                    
+                    val progressDialog = MaterialAlertDialogBuilder(context)
+                        .setView(binding.root)
+                        .setCancelable(false)
+                        .show()
+                        
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             // Import the file selected in the dialog.
                             val currentDBPath = context.getDatabasePath(databaseFileName).absolutePath
                             val currentDB = File(currentDBPath)
                             val importDB = File(path, exportDBPath)
-                            val src = FileInputStream(importDB).channel
-                            val dst = FileOutputStream(currentDB).channel
-                            dst.transferFrom(src, 0, src.size())
-                            src.close()
-                            dst.close()
+                            FileInputStream(importDB).channel.use { src ->
+                                FileOutputStream(currentDB).channel.use { dst ->
+                                    dst.transferFrom(src, 0, src.size())
+                                }
+                            }
+                            File("$currentDBPath-wal").delete()
+                            File("$currentDBPath-shm").delete()
+                            File("$currentDBPath-journal").delete()
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(context, R.string.database_import_successful, Toast.LENGTH_SHORT).show()
+                                progressDialog.dismiss()
+                                // Delegate to listener to handle success properly in activity
+                                listener.onAdapterDataChangedListener()
                             }
                         } catch (e: Exception) {
                             e.printStackTrace()
+                            withContext(Dispatchers.Main) {
+                                progressDialog.dismiss()
+                            }
                         }
                     }
-                } else if (fileAdapter.getItem(which)!!.endsWith(".csv")) {
+                } else if (exportDBPath.endsWith(".zip", ignoreCase = true)) {
+                    
+                    val binding = DialogProgressIndicatorBinding.inflate(LayoutInflater.from(context))
+                    binding.progressText.text = context.getString(R.string.importing)
+                    binding.progressIndicator.isIndeterminate = true
+                    
+                    val progressDialog = MaterialAlertDialogBuilder(context)
+                        .setView(binding.root)
+                        .setCancelable(false)
+                        .show()
+                        
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
-                            val csvFile = File(path, fileAdapter.getItem(which)!!)
-                            val database = context.openOrCreateDatabase(databaseFileName, Context.MODE_PRIVATE, null)
-                            importCSVToDatabase(database, csvFile)
+                            val zipFile = File(path, exportDBPath)
+                            zipFile.inputStream().use { inputStream ->
+                                AppDataZipHelper.importAppDataFromZip(context, inputStream)
+                            }
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(context, R.string.database_import_successful, Toast.LENGTH_SHORT).show()
+                                progressDialog.dismiss()
+                                listener.onAdapterDataChangedListener(isFullAppData = true)
                             }
                         } catch (e: Exception) {
                             e.printStackTrace()
                             withContext(Dispatchers.Main) {
+                                progressDialog.dismiss()
                                 Toast.makeText(context, R.string.database_not_imported, Toast.LENGTH_SHORT).show()
                             }
                         }
-                        listener.onAdapterDataChangedListener()
+                    }
+                } else if (exportDBPath.endsWith(".csv", ignoreCase = true)) {
+                    
+                    val binding = DialogProgressIndicatorBinding.inflate(LayoutInflater.from(context))
+                    binding.progressText.text = context.getString(R.string.importing_csv_data)
+                    binding.progressIndicator.isIndeterminate = true
+                    
+                    val progressDialog = MaterialAlertDialogBuilder(context)
+                        .setView(binding.root)
+                        .setCancelable(false)
+                        .show()
+                        
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val csvFile = File(path, exportDBPath)
+                            importCSVToDatabase(writableDatabase, csvFile)
+                            withContext(Dispatchers.Main) {
+                                progressDialog.dismiss()
+                                // Delegate to listener to handle success properly in activity
+                                listener.onAdapterDataChangedListener()
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            withContext(Dispatchers.Main) {
+                                progressDialog.dismiss()
+                                Toast.makeText(context, R.string.database_not_imported, Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }
                 }
             } catch (npe: NullPointerException) {
                 npe.printStackTrace()
                 Toast.makeText(context, context.resources.getString(R.string.file_not_found_exception), Toast.LENGTH_SHORT).show()
             }
-            listener.onAdapterDataChangedListener()
         }
         fileDialog.show()
     }
 
     private fun importCSVToDatabase(database: SQLiteDatabase, csvFile: File) {
         try {
-            val bufferedReader = BufferedReader(FileReader(csvFile))
-            var line: String? = bufferedReader.readLine()
-            val csvColumns = line?.split(",")?.map { it.trim('"') } ?: return
+            BufferedReader(FileReader(csvFile)).use { bufferedReader ->
+                val line0: String? = bufferedReader.readLine()
+                val csvColumns = line0?.split(",")?.map { it.trim('"') } ?: return
+                val isMovieColIdx = csvColumns.indexOf("is_movie").takeIf { it >= 0 } ?: csvColumns.indexOf("isMovie")
 
+                database.beginTransaction()
+                try {
+                    var line: String?
+                    while (bufferedReader.readLine().also { line = it } != null) {
+                        val values = line?.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)".toRegex())?.map {
+                            it.trim('"').replace("\"\"", "\"")
+                        } ?: continue
 
-            database.beginTransaction()
-            try {
-                while (bufferedReader.readLine().also { line = it } != null) {
-                    val values = line?.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)".toRegex())?.map {
-                        it.trim('"').replace("\"\"", "\"")
-                    } ?: continue
+                        if (values.size != csvColumns.size) continue
 
-                    if (values.size != csvColumns.size) continue
+                        val isMovieVal = values.getOrNull(isMovieColIdx)?.toIntOrNull() ?: 1
+                        val movieValues = ContentValues().apply {
+                            // Required fields with defaults
+                            put(COLUMN_MOVIES_ID, values.getOrNull(csvColumns.indexOf("tmdb_id"))?.toLongOrNull() ?: 0L)
+                            put(COLUMN_RATING, values.getOrNull(csvColumns.indexOf("tmdb_rating"))?.toDoubleOrNull() ?: 0.0)
+                            put(COLUMN_IMAGE, values.getOrNull(csvColumns.indexOf("image")) ?: "")
+                            put(COLUMN_ICON, values.getOrNull(csvColumns.indexOf("icon")) ?: "")
+                            put(COLUMN_TITLE, values.getOrNull(csvColumns.indexOf("title")) ?: "")
+                            put(COLUMN_SUMMARY, values.getOrNull(csvColumns.indexOf("summary")) ?: "")
+                            put(COLUMN_GENRES, values.getOrNull(csvColumns.indexOf("genres")) ?: "")
+                            put(COLUMN_GENRES_IDS, values.getOrNull(csvColumns.indexOf("genres_ids")) ?: "")
+                            put(COLUMN_CATEGORIES, values.getOrNull(csvColumns.indexOf("categories"))?.toIntOrNull() ?: 0)
+                            put(COLUMN_MOVIE, isMovieVal)
 
-                    val movieValues = ContentValues().apply {
-                        // Required fields with defaults
-                        put(COLUMN_MOVIES_ID, values.getOrNull(csvColumns.indexOf("tmdb_id"))?.toLongOrNull() ?: 0L)
-                        put(COLUMN_RATING, values.getOrNull(csvColumns.indexOf("tmdb_rating"))?.toDoubleOrNull() ?: 0.0)
-                        put(COLUMN_IMAGE, values.getOrNull(csvColumns.indexOf("image")) ?: "")
-                        put(COLUMN_ICON, values.getOrNull(csvColumns.indexOf("icon")) ?: "")
-                        put(COLUMN_TITLE, values.getOrNull(csvColumns.indexOf("title")) ?: "")
-                        put(COLUMN_SUMMARY, values.getOrNull(csvColumns.indexOf("summary")) ?: "")
-                        put(COLUMN_GENRES, values.getOrNull(csvColumns.indexOf("genres")) ?: "")
-                        put(COLUMN_GENRES_IDS, values.getOrNull(csvColumns.indexOf("genres_ids")) ?: "")
-                        put(COLUMN_CATEGORIES, values.getOrNull(csvColumns.indexOf("categories"))?.toIntOrNull() ?: 0)
-                        put(COLUMN_MOVIE, values.getOrNull(csvColumns.indexOf("isMovie"))?.toIntOrNull() ?: 1)
-
-                        // Optional fields
-                        values.getOrNull(csvColumns.indexOf("rating"))?.toDoubleOrNull()?.let {
-                            put(COLUMN_PERSONAL_RATING, it)
+                            // Optional fields
+                            values.getOrNull(csvColumns.indexOf("rating"))?.toDoubleOrNull()?.let {
+                                put(COLUMN_PERSONAL_RATING, it)
+                            }
+                            values.getOrNull(csvColumns.indexOf("release_date"))?.let {
+                                put(COLUMN_RELEASE_DATE, it)
+                            }
+                            values.getOrNull(csvColumns.indexOf("start_date"))?.let {
+                                put(COLUMN_PERSONAL_START_DATE, it)
+                            }
+                            values.getOrNull(csvColumns.indexOf("finish_date"))?.let {
+                                put(COLUMN_PERSONAL_FINISH_DATE, it)
+                            }
+                            values.getOrNull(csvColumns.indexOf("movie_review"))?.let {
+                                put(COLUMN_MOVIE_REVIEW, it)
+                            }
                         }
-                        values.getOrNull(csvColumns.indexOf("release_date"))?.let {
-                            put(COLUMN_RELEASE_DATE, it)
-                        }
-                        values.getOrNull(csvColumns.indexOf("start_date"))?.let {
-                            put(COLUMN_PERSONAL_START_DATE, it)
-                        }
-                        values.getOrNull(csvColumns.indexOf("finish_date"))?.let {
-                            put(COLUMN_PERSONAL_FINISH_DATE, it)
-                        }
-                        values.getOrNull(csvColumns.indexOf("movie_review"))?.let {
-                            put(COLUMN_MOVIE_REVIEW, it)
-                        }
-                    }
 
-                    val episodeValues = ContentValues().apply {
-                        // Required fields with defaults
-                        put(COLUMN_MOVIES_ID, movieValues.getAsLong(COLUMN_MOVIES_ID) ?: 0L)
-                        put(COLUMN_SEASON_NUMBER, values.getOrNull(csvColumns.indexOf("season"))?.toIntOrNull() ?: 1)
-                        put(COLUMN_EPISODE_NUMBER, values.getOrNull(csvColumns.indexOf("episode"))?.toIntOrNull() ?: 1)
+                        val seasonColIdx = csvColumns.indexOf("season")
+                        val episodeColIdx = csvColumns.indexOf("episode")
+                        val seasonNum = values.getOrNull(seasonColIdx)?.toIntOrNull()
+                        val episodeNum = values.getOrNull(episodeColIdx)?.toIntOrNull()
 
-                        // Optional fields
-                        values.getOrNull(csvColumns.indexOf("episode_rating"))?.toDoubleOrNull()?.let {
-                            put(COLUMN_EPISODE_RATING, it)
-                        }
-                        values.getOrNull(csvColumns.indexOf("episode_watch_date"))?.let {
-                            put(COLUMN_EPISODE_WATCH_DATE, it)
-                        }
-                        values.getOrNull(csvColumns.indexOf("episode_review"))?.let {
-                            put(COLUMN_EPISODE_REVIEW, it)
-                        }
-                    }
-
-                    // Insert movie data
-                    val movieId = movieValues.getAsLong(COLUMN_MOVIES_ID)
-                    if (movieId != null && movieId != 0L) {
-                        database.insertWithOnConflict(
-                            TABLE_MOVIES,
-                            null,
-                            movieValues,
-                            SQLiteDatabase.CONFLICT_REPLACE
-                        )
-
-                        if (episodeValues.getAsInteger(COLUMN_SEASON_NUMBER) != null &&
-                            episodeValues.getAsInteger(COLUMN_EPISODE_NUMBER) != null) {
-                            database.insertWithOnConflict(
-                                TABLE_EPISODES,
-                                null,
-                                episodeValues,
-                                SQLiteDatabase.CONFLICT_REPLACE
+                        // Insert or update movie data without creating duplicate rows
+                        val movieId = movieValues.getAsLong(COLUMN_MOVIES_ID)
+                        if (movieId != null && movieId != 0L) {
+                            val updatedMovies = database.update(
+                                TABLE_MOVIES,
+                                movieValues,
+                                "$COLUMN_MOVIES_ID = ? AND $COLUMN_MOVIE = ?",
+                                arrayOf(movieId.toString(), isMovieVal.toString())
                             )
+                            if (updatedMovies == 0) {
+                                database.insert(TABLE_MOVIES, null, movieValues)
+                            }
+
+                            if (seasonNum != null && episodeNum != null) {
+                                val episodeValues = ContentValues().apply {
+                                    put(COLUMN_MOVIES_ID, movieId)
+                                    put(COLUMN_SEASON_NUMBER, seasonNum)
+                                    put(COLUMN_EPISODE_NUMBER, episodeNum)
+                                    values.getOrNull(csvColumns.indexOf("episode_rating"))?.toDoubleOrNull()?.let {
+                                        put(COLUMN_EPISODE_RATING, it)
+                                    }
+                                    values.getOrNull(csvColumns.indexOf("episode_watch_date"))?.let {
+                                        put(COLUMN_EPISODE_WATCH_DATE, it)
+                                    }
+                                    values.getOrNull(csvColumns.indexOf("episode_review"))?.let {
+                                        put(COLUMN_EPISODE_REVIEW, it)
+                                    }
+                                }
+                                val updatedEpisodes = database.update(
+                                    TABLE_EPISODES,
+                                    episodeValues,
+                                    "$COLUMN_MOVIES_ID = ? AND $COLUMN_SEASON_NUMBER = ? AND $COLUMN_EPISODE_NUMBER = ?",
+                                    arrayOf(movieId.toString(), seasonNum.toString(), episodeNum.toString())
+                                )
+                                if (updatedEpisodes == 0) {
+                                    database.insert(TABLE_EPISODES, null, episodeValues)
+                                }
+                            }
                         }
                     }
+                    database.setTransactionSuccessful()
+                } finally {
+                    database.endTransaction()
                 }
-                database.setTransactionSuccessful()
-            } finally {
-                database.endTransaction()
             }
-            bufferedReader.close()
         } catch (e: Exception) {
             e.printStackTrace()
             throw e
@@ -797,7 +922,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         }
         if (oldVersion < 14) {
             // Add the movie_review column to the old table if it doesn't exist
-            if (isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
+            if (!isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
                 val ADD_MOVIE_REVIEW_COLUMN =
                     "ALTER TABLE $TABLE_MOVIES ADD COLUMN $COLUMN_MOVIE_REVIEW TEXT;"
                 database.execSQL(ADD_MOVIE_REVIEW_COLUMN)
@@ -875,12 +1000,12 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
             database.execSQL(RENAME_TABLE)
         }
         if (oldVersion < 15) {
-            if (isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
+            if (!isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
                 val ALTER_MOVIES_TABLE =
                     "ALTER TABLE $TABLE_MOVIES ADD COLUMN $COLUMN_MOVIE_REVIEW TEXT;"
                 database.execSQL(ALTER_MOVIES_TABLE)
             }
-            if (isColumnExists(database, TABLE_EPISODES, COLUMN_EPISODE_REVIEW)) {
+            if (!isColumnExists(database, TABLE_EPISODES, COLUMN_EPISODE_REVIEW)) {
                 val ALTER_EPISODES_TABLE =
                     "ALTER TABLE $TABLE_EPISODES ADD COLUMN $COLUMN_EPISODE_REVIEW TEXT;"
                 database.execSQL(ALTER_EPISODES_TABLE)
@@ -901,19 +1026,15 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
             database.execSQL(CREATE_MOVIE_TAGS_TABLE)
         }
         if (oldVersion < 17) {
-            if (isColumnExists(database, TABLE_MOVIE_TAGS, COLUMN_MT_IS_MOVIE)) {
-               
-                try {
-                    val cursor = database.rawQuery("SELECT * FROM $TABLE_MOVIE_TAGS LIMIT 1", null)
-                    cursor.close()
-                    // Table exists, check for column
-                    if (!isColumnExists(database, TABLE_MOVIE_TAGS, COLUMN_MT_IS_MOVIE)) {
-                        val ALTER_MOVIE_TAGS_TABLE = "ALTER TABLE $TABLE_MOVIE_TAGS ADD COLUMN $COLUMN_MT_IS_MOVIE INTEGER NOT NULL DEFAULT 1;"
-                        database.execSQL(ALTER_MOVIE_TAGS_TABLE)
-                    }
-                } catch (e: Exception) {
-                    // Table might not exist yet if upgrading from < 16, handled by < 16 block calling onCreate or explicit SQL
+            try {
+                database.rawQuery("SELECT * FROM $TABLE_MOVIE_TAGS LIMIT 1", null).use { }
+                // Table exists, check for column
+                if (!isColumnExists(database, TABLE_MOVIE_TAGS, COLUMN_MT_IS_MOVIE)) {
+                    val ALTER_MOVIE_TAGS_TABLE = "ALTER TABLE $TABLE_MOVIE_TAGS ADD COLUMN $COLUMN_MT_IS_MOVIE INTEGER NOT NULL DEFAULT 1;"
+                    database.execSQL(ALTER_MOVIE_TAGS_TABLE)
                 }
+            } catch (e: Exception) {
+                // Table might not exist yet if upgrading from < 16, handled by < 16 block calling onCreate or explicit SQL
             }
         }
         onCreate(database)
@@ -924,16 +1045,16 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         tableName: String,
         columnName: String
     ): Boolean {
-        val cursor = database.rawQuery("PRAGMA table_info($tableName)", null)
-        val columnIndex = cursor.getColumnIndex("name")
-        while (cursor.moveToNext()) {
-            if (cursor.getString(columnIndex) == columnName) {
-                cursor.close()
-                return false
+        database.rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+            val columnIndex = cursor.getColumnIndex("name")
+            if (columnIndex == -1) return false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(columnIndex) == columnName) {
+                    return true
+                }
             }
         }
-        cursor.close()
-        return true
+        return false
     }
 
     fun addOrUpdateEpisode(

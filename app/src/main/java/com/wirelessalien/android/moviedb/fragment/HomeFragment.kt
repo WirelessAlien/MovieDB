@@ -20,6 +20,7 @@
 package com.wirelessalien.android.moviedb.fragment
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import android.os.Bundle
@@ -39,17 +40,20 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.carousel.CarouselLayoutManager
 import com.google.android.material.carousel.CarouselSnapHelper
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.platform.MaterialSharedAxis
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.activity.BaseActivity
 import com.wirelessalien.android.moviedb.activity.MainActivity
 import com.wirelessalien.android.moviedb.activity.PersonActivity
 import com.wirelessalien.android.moviedb.activity.ShowMoreActivity
+import com.wirelessalien.android.moviedb.activity.YearWrappedActivity
 import com.wirelessalien.android.moviedb.adapter.NowPlayingMovieAdapter
 import com.wirelessalien.android.moviedb.adapter.TrendingPagerAdapter
 import com.wirelessalien.android.moviedb.databinding.ActivityMainBinding
 import com.wirelessalien.android.moviedb.databinding.FragmentHomeBinding
 import com.wirelessalien.android.moviedb.helper.ConfigHelper
+import com.wirelessalien.android.moviedb.helper.WrappedHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -164,6 +168,9 @@ class HomeFragment : BaseFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        setupWrappedCard()
+
         menuProvider = object : MenuProvider {
             override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
                 menuInflater.inflate(R.menu.menu_notification, menu)
@@ -261,18 +268,23 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchUpcomingTVShows() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
-            binding.shimmerFrameLayout5.visibility = View.VISIBLE
-            binding.shimmerFrameLayout5.startShimmer()
+            if (isAdded && view != null) {
+                binding.shimmerFrameLayout5.visibility = View.VISIBLE
+                binding.shimmerFrameLayout5.startShimmer()
+            }
         }
         val calendar: Calendar = Calendar.getInstance()
         calendar.time = date
         calendar.add(Calendar.DAY_OF_YEAR, 7)
         val dateAfterWeek = calendar.time
-        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(requireContext())  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(dateAfterWeek) + "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(ctx) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(ctx)  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(dateAfterWeek) + "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded || view == null) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleUpcomingTVResponse(response)
             } else {
                 binding.shimmerFrameLayout5.visibility = View.GONE
@@ -282,14 +294,19 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchNowPlayingTVShows() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
-            binding.shimmerFrameLayout3.visibility = View.VISIBLE
-            binding.shimmerFrameLayout3.startShimmer()
+            if (isAdded && view != null) {
+                binding.shimmerFrameLayout3.visibility = View.VISIBLE
+                binding.shimmerFrameLayout3.startShimmer()
+            }
         }
-        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(requireContext())  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(date)+ "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/discover/tv" + BaseActivity.getLanguageParameter2(ctx) + "&page=1&sort_by=popularity.desc&" + BaseActivity.getRegionParameter2(ctx)  + "&with_watch_monetization_types=flatrate|free|ads|rent|buy&air_date.lte=" + dateFormat.format(date)+ "&air_date.gte=" + dateFormat.format(date) + "&" + BaseActivity.getTimeZoneParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded || view == null) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleTVResponse(response)
             } else {
                 binding.shimmerFrameLayout3.visibility = View.GONE
@@ -299,14 +316,19 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchUpcomingMovies() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
-            binding.shimmerFrameLayout4.visibility = View.VISIBLE
-            binding.shimmerFrameLayout4.startShimmer()
+            if (isAdded && view != null) {
+                binding.shimmerFrameLayout4.visibility = View.VISIBLE
+                binding.shimmerFrameLayout4.startShimmer()
+            }
         }
-        val url = URL("https://api.themoviedb.org/3/movie/upcoming" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1" + "&" + BaseActivity.getRegionParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/movie/upcoming" + BaseActivity.getLanguageParameter2(ctx) + "&page=1" + "&" + BaseActivity.getRegionParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded || view == null) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleUpcomingMovieResponse(response)
             } else {
                 binding.shimmerFrameLayout4.visibility = View.GONE
@@ -316,14 +338,19 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchNowPlayingMovies() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
-            binding.shimmerFrameLayout2.visibility = View.VISIBLE
-            binding.shimmerFrameLayout2.startShimmer()
+            if (isAdded && view != null) {
+                binding.shimmerFrameLayout2.visibility = View.VISIBLE
+                binding.shimmerFrameLayout2.startShimmer()
+            }
         }
-        val url = URL("https://api.themoviedb.org/3/movie/now_playing" + BaseActivity.getLanguageParameter2(requireContext()) + "&page=1" + "&" + BaseActivity.getRegionParameter(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/movie/now_playing" + BaseActivity.getLanguageParameter2(ctx) + "&page=1" + "&" + BaseActivity.getRegionParameter(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded || view == null) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleMovieResponse(response)
             } else {
                 binding.shimmerFrameLayout2.visibility = View.GONE
@@ -333,14 +360,19 @@ class HomeFragment : BaseFragment() {
     }
 
     private suspend fun fetchTrendingList() {
+        val ctx = context ?: return
+        if (!isAdded) return
         withContext(Dispatchers.Main) {
-            binding.shimmerFrameLayout1.visibility = View.VISIBLE
-            binding.shimmerFrameLayout1.startShimmer()
+            if (isAdded && view != null) {
+                binding.shimmerFrameLayout1.visibility = View.VISIBLE
+                binding.shimmerFrameLayout1.startShimmer()
+            }
         }
-        val url = URL("https://api.themoviedb.org/3/trending/all/day" + BaseActivity.getLanguageParameter2(requireContext()) + BaseActivity.getAdultContentParameter(requireContext()))
+        val url = URL("https://api.themoviedb.org/3/trending/all/day" + BaseActivity.getLanguageParameter2(ctx) + BaseActivity.getAdultContentParameter(ctx))
         val response = fetchData(url)
         withContext(Dispatchers.Main) {
-            if (isAdded && !response.isNullOrEmpty()) {
+            if (!isAdded || view == null) return@withContext
+            if (!response.isNullOrEmpty()) {
                 handleTrendingResponse(response)
             } else {
                 binding.shimmerFrameLayout1.visibility = View.GONE
@@ -541,7 +573,59 @@ class HomeFragment : BaseFragment() {
         }
     }
 
+    
+    private fun setupWrappedCard() {
+        val ctx = context ?: return
+        val appContext = ctx.applicationContext
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
+        if (prefs.getBoolean(PREF_WRAPPED_CARD_DISMISSED, false)) {
+            binding.wrappedCardContainer.visibility = View.GONE
+            return
+        }
+
+        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        val targetYear = if (currentYear >= 2026) currentYear else 2026
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val hasData = withContext(Dispatchers.IO) {
+                WrappedHelper(appContext).hasDataForYear(targetYear)
+            }
+            val safeContext = context ?: return@launch
+            if (!isAdded || view == null) return@launch
+
+            if (hasData) {
+                binding.wrappedCardTitle.text = getString(R.string.wrapped_card_title, targetYear)
+                binding.wrappedCardContainer.visibility = View.VISIBLE
+                binding.wrappedCard.setOnClickListener {
+                    val intent = Intent(safeContext, YearWrappedActivity::class.java).apply {
+                        putExtra("year", targetYear)
+                    }
+                    startActivity(intent)
+                }
+                binding.btnCloseWrappedCard.setOnClickListener {
+                    showWrappedDismissDialog(prefs)
+                }
+            } else {
+                binding.wrappedCardContainer.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun showWrappedDismissDialog(prefs: SharedPreferences) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.wrapped_dismiss_dialog_title)
+            .setMessage(R.string.wrapped_dismiss_dialog_message)
+            .setPositiveButton(R.string.wrapped_dismiss_confirm) { _, _ ->
+                prefs.edit().putBoolean(PREF_WRAPPED_CARD_DISMISSED, true).apply()
+                binding.wrappedCardContainer.visibility = View.GONE
+            }
+            .setNegativeButton(R.string.wrapped_dismiss_cancel, null)
+            .show()
+    }
+
     companion object {
+        private const val PREF_WRAPPED_CARD_DISMISSED = "wrapped_promo_card_dismissed"
+
         fun newInstance(): HomeFragment {
             return HomeFragment()
         }

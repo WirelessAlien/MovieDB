@@ -117,11 +117,14 @@ import com.wirelessalien.android.moviedb.fragment.ListBottomSheetFragmentTkt
 import com.wirelessalien.android.moviedb.fragment.ListFragment.Companion.databaseUpdate
 import com.wirelessalien.android.moviedb.fragment.ListTmdbBottomSheetFragment
 import com.wirelessalien.android.moviedb.fragment.ReviewFragment
+import com.wirelessalien.android.moviedb.fragment.SimklEpisodeBottomSheetFragment
 import com.wirelessalien.android.moviedb.fragment.TraktEpisodeBottomSheetFragment
 import com.wirelessalien.android.moviedb.helper.ConfigHelper.getConfigValue
 import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
+import com.wirelessalien.android.moviedb.helper.SimklDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.TmdbDetailsDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.TraktDatabaseHelper
+import com.wirelessalien.android.moviedb.simkl.SimklSync
 import com.wirelessalien.android.moviedb.tmdb.account.AddRating
 import com.wirelessalien.android.moviedb.tmdb.account.AddToFavourites
 import com.wirelessalien.android.moviedb.tmdb.account.AddToWatchlist
@@ -160,6 +163,10 @@ import kotlin.math.round
 class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreatedListener, LastEpisodeFragment.OnUpcomingEpisodeClickListener {
     private var apiKey: String? = null
     private var tktaccessToken: String? = null
+    private var simklAccessToken: String? = null
+    private var simklClientId: String? = null
+    private var simklStatus: String? = null
+    private var simklRating: Int = 0
     private var apiReadAccessToken: String? = null
     private var tktApiKey: String? = null
     private lateinit var castAdapter: CastBaseAdapter
@@ -254,6 +261,8 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         apiReadAccessToken = getConfigValue(applicationContext, "api_read_access_token")
         tktApiKey = getConfigValue(applicationContext, "client_id")
         tktaccessToken = preferences.getString("trakt_access_token", null)
+        simklClientId = getConfigValue(applicationContext, "simkl_client_id")
+        simklAccessToken = preferences.getString("simkl_access_token", null)
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
         binding.appBarLayout.addOnOffsetChangedListener { appBarLayout, verticalOffset ->
@@ -339,6 +348,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 binding.btnAddToTraktHistory.visibility = View.GONE
                 binding.btnAddToTraktList.visibility = View.GONE
                 binding.btnAddTraktRating.visibility = View.GONE
+                binding.simklActionsLayout.visibility = View.GONE
                 binding.ratingBtnTmdb.visibility = View.VISIBLE
                 binding.favouriteButtonTmdb.visibility = View.VISIBLE
                 binding.addToListTmdb.visibility = View.VISIBLE
@@ -352,10 +362,25 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 binding.btnAddToTraktHistory.visibility = View.VISIBLE
                 binding.btnAddToTraktList.visibility = View.VISIBLE
                 binding.btnAddTraktRating.visibility = View.VISIBLE
+                binding.simklActionsLayout.visibility = View.GONE
                 binding.ratingBtnTmdb.visibility = View.GONE
                 binding.favouriteButtonTmdb.visibility = View.GONE
                 binding.addToListTmdb.visibility = View.GONE
                 binding.watchListButtonTmdb.visibility = View.GONE
+                if (preferences.getBoolean("force_local_sync", false)) binding.fabSave.visibility = View.VISIBLE else binding.fabSave.visibility = View.GONE
+            }
+            "simkl" -> {
+                binding.btnAddToTraktWatchlist.visibility = View.GONE
+                binding.btnAddToTraktFavorite.visibility = View.GONE
+                binding.btnAddToTraktCollection.visibility = View.GONE
+                binding.btnAddToTraktHistory.visibility = View.GONE
+                binding.btnAddToTraktList.visibility = View.GONE
+                binding.btnAddTraktRating.visibility = View.GONE
+                binding.ratingBtnTmdb.visibility = View.GONE
+                binding.favouriteButtonTmdb.visibility = View.GONE
+                binding.addToListTmdb.visibility = View.GONE
+                binding.watchListButtonTmdb.visibility = View.GONE
+                binding.simklActionsLayout.visibility = View.VISIBLE
                 if (preferences.getBoolean("force_local_sync", false)) binding.fabSave.visibility = View.VISIBLE else binding.fabSave.visibility = View.GONE
             }
             else -> {
@@ -365,6 +390,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 binding.btnAddToTraktHistory.visibility = View.GONE
                 binding.btnAddToTraktList.visibility = View.GONE
                 binding.btnAddTraktRating.visibility = View.GONE
+                binding.simklActionsLayout.visibility = View.GONE
                 binding.ratingBtnTmdb.visibility = View.GONE
                 binding.favouriteButtonTmdb.visibility = View.GONE
                 binding.addToListTmdb.visibility = View.GONE
@@ -406,6 +432,11 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             binding.btnAddToTraktList.isEnabled = true
             binding.btnAddTraktRating.isEnabled = true
         }
+
+        val hasSimklToken = !simklAccessToken.isNullOrEmpty()
+        binding.btnSimklStatus.isEnabled = hasSimklToken
+        binding.btnSimklHistory.isEnabled = hasSimklToken
+        binding.btnSimklRating.isEnabled = hasSimklToken
 
         // Get the movieObject from the intent that contains the necessary
         // data to display the right movie and related RecyclerViews.
@@ -724,20 +755,19 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         if (packageName != null) {
             customTabsIntent.intent.setPackage(packageName)
-            CustomTabsClient.bindCustomTabsService(
-                mActivity,
-                packageName,
-                object : CustomTabsServiceConnection() {
-                    override fun onCustomTabsServiceConnected(
-                        componentName: ComponentName,
-                        customTabsClient: CustomTabsClient
-                    ) {
-                        customTabsClient.warmup(0L)
-                    }
-
-                    override fun onServiceDisconnected(name: ComponentName) {}
+            val connection = object : CustomTabsServiceConnection() {
+                override fun onCustomTabsServiceConnected(
+                    componentName: ComponentName,
+                    customTabsClient: CustomTabsClient
+                ) {
+                    customTabsClient.warmup(0L)
                 }
-            )
+
+                override fun onServiceDisconnected(name: ComponentName) {}
+            }
+            if (CustomTabsClient.bindCustomTabsService(mActivity, packageName, connection)) {
+                customTabsConnection = connection
+            }
         } else {
             Log.w("CT", "No CT supported browser available")
         }
@@ -1078,6 +1108,24 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         }
 
+        SimklDatabaseHelper(context).use { simklDb ->
+            simklStatus = simklDb.getItemStatus(movieId, isMovie)
+            simklRating = simklDb.getItemRating(movieId, isMovie)
+        }
+        updateSimklButtonsUI()
+
+        binding.btnSimklStatus.setOnClickListener {
+            showSimklStatusDialog()
+        }
+
+        binding.btnSimklHistory.setOnClickListener {
+            showSimklHistoryDialog()
+        }
+
+        binding.btnSimklRating.setOnClickListener {
+            showSimklRatingDialog()
+        }
+
         if (showNextEpisodePref && !isMovie) {
             lifecycleScope.launch {
                 updateEpisodeFragments()
@@ -1299,6 +1347,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         binding.btnAddToTraktHistory.visibility = View.GONE
         binding.btnAddToTraktList.visibility = View.GONE
         binding.btnAddTraktRating.visibility = View.GONE
+        binding.simklActionsLayout.visibility = View.GONE
         binding.ratingBtnTmdb.visibility = View.VISIBLE
         binding.favouriteButtonTmdb.visibility = View.VISIBLE
         binding.addToListTmdb.visibility = View.VISIBLE
@@ -1313,6 +1362,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         binding.btnAddToTraktHistory.visibility = View.VISIBLE
         binding.btnAddToTraktList.visibility = View.VISIBLE
         binding.btnAddTraktRating.visibility = View.VISIBLE
+        binding.simklActionsLayout.visibility = View.GONE
         binding.ratingBtnTmdb.visibility = View.GONE
         binding.favouriteButtonTmdb.visibility = View.GONE
         binding.addToListTmdb.visibility = View.GONE
@@ -1327,11 +1377,579 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         binding.btnAddToTraktHistory.visibility = View.GONE
         binding.btnAddToTraktList.visibility = View.GONE
         binding.btnAddTraktRating.visibility = View.GONE
+        binding.simklActionsLayout.visibility = View.GONE
         binding.ratingBtnTmdb.visibility = View.GONE
         binding.favouriteButtonTmdb.visibility = View.GONE
         binding.addToListTmdb.visibility = View.GONE
         binding.watchListButtonTmdb.visibility = View.GONE
         if (!added) binding.fabSave.visibility = View.VISIBLE else binding.fabSave.visibility = View.GONE
+    }
+
+    private fun simklBtnsVisible() {
+        binding.btnAddToTraktWatchlist.visibility = View.GONE
+        binding.btnAddToTraktFavorite.visibility = View.GONE
+        binding.btnAddToTraktCollection.visibility = View.GONE
+        binding.btnAddToTraktHistory.visibility = View.GONE
+        binding.btnAddToTraktList.visibility = View.GONE
+        binding.btnAddTraktRating.visibility = View.GONE
+        binding.ratingBtnTmdb.visibility = View.GONE
+        binding.favouriteButtonTmdb.visibility = View.GONE
+        binding.addToListTmdb.visibility = View.GONE
+        binding.watchListButtonTmdb.visibility = View.GONE
+        binding.simklActionsLayout.visibility = View.VISIBLE
+        if (preferences.getBoolean("force_local_sync", false) && !added) binding.fabSave.visibility = View.VISIBLE else binding.fabSave.visibility = View.GONE
+    }
+
+    private fun formatSimklStatusLabel(status: String?): String {
+        return when (status) {
+            "watching" -> getString(R.string.watching)
+            "plantowatch" -> getString(R.string.plan_to_watch)
+            "completed" -> getString(R.string.completed)
+            "hold" -> getString(R.string.on_hold)
+            "dropped" -> getString(R.string.dropped)
+            else -> getString(R.string.status)
+        }
+    }
+
+    private fun updateSimklButtonsUI() {
+        binding.btnSimklStatus.text = formatSimklStatusLabel(simklStatus)
+        binding.btnSimklStatus.icon = ContextCompat.getDrawable(
+            context,
+            if (!simklStatus.isNullOrEmpty()) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border
+        )
+
+        val isSimklCompleted = simklStatus == "completed"
+        binding.btnSimklHistory.icon = ContextCompat.getDrawable(
+            context,
+            if (isSimklCompleted) R.drawable.ic_done_2 else R.drawable.ic_history
+        )
+        binding.btnSimklHistory.text = getString(R.string.history)
+
+        if (simklRating > 0) {
+            binding.btnSimklRating.icon = ContextCompat.getDrawable(context, R.drawable.ic_thumb_up)
+            binding.btnSimklRating.text = simklRating.toString()
+        } else {
+            binding.btnSimklRating.icon = ContextCompat.getDrawable(context, R.drawable.ic_thumb_up_border)
+            binding.btnSimklRating.text = getString(R.string.rating1)
+        }
+    }
+
+    private fun buildSimklMediaItemJson(
+        toStatus: String? = null,
+        watchedAt: String? = null,
+        rating: Int? = null,
+        ratedAt: String? = null,
+        idsOnly: Boolean = false
+    ): JSONObject {
+        val title = if (isMovie) movieDataObject.optString("title", movieTitle ?: "")
+        else movieDataObject.optString("name", movieTitle ?: "")
+        val dateStr = if (isMovie) movieDataObject.optString("release_date", "")
+        else movieDataObject.optString("first_air_date", "")
+        val year = dateStr.take(4).toIntOrNull() ?: movieYear?.toIntOrNull() ?: 0
+
+        val idsObj = JSONObject().apply {
+            put("tmdb", movieId)
+            val resolvedImdb = currentImdbId ?: imdbId
+            if (!resolvedImdb.isNullOrEmpty() && resolvedImdb != "null") {
+                put("imdb", resolvedImdb)
+            }
+        }
+
+        val mediaItem = JSONObject().apply {
+            if (!idsOnly) {
+                if (toStatus != null) put("to", toStatus)
+                if (watchedAt != null) put("watched_at", watchedAt)
+                if (rating != null) put("rating", rating)
+                if (ratedAt != null) put("rated_at", ratedAt)
+                if (title.isNotEmpty()) put("title", title)
+                if (year > 0) put("year", year)
+            }
+            put("ids", idsObj)
+        }
+
+        return JSONObject().apply {
+            if (isMovie) {
+                put("movies", JSONArray().put(mediaItem))
+            } else {
+                put("shows", JSONArray().put(mediaItem))
+            }
+        }
+    }
+
+    private fun showSimklStatusDialog() {
+        // Simkl movies only accept plantowatch, completed, and dropped (movies skip watching and hold)
+        val statusOptions: List<Pair<String, String>> = if (isMovie) {
+            mutableListOf(
+                getString(R.string.plan_to_watch) to "plantowatch",
+                getString(R.string.completed) to "completed",
+                getString(R.string.dropped) to "dropped"
+            )
+        } else {
+            mutableListOf(
+                getString(R.string.watching) to "watching",
+                getString(R.string.plan_to_watch) to "plantowatch",
+                getString(R.string.completed) to "completed",
+                getString(R.string.on_hold) to "hold",
+                getString(R.string.dropped) to "dropped"
+            )
+        }.apply {
+            if (!simklStatus.isNullOrEmpty()) {
+                add(getString(R.string.remove_from_simkl) to "remove")
+            }
+        }
+
+        val labels = statusOptions.map { it.first }.toTypedArray()
+        val currentIdx = statusOptions.indexOfFirst { it.second == simklStatus }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.status))
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                val chosen = statusOptions[which].second
+                if (chosen == "remove") {
+                    removeSimklItemFromHistoryAndWatchlist()
+                } else {
+                    syncSimklStatus(chosen)
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
+    private fun syncSimklStatus(status: String) {
+        val token = simklAccessToken ?: return
+        val nowIso = android.icu.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ENGLISH).apply {
+            timeZone = android.icu.util.TimeZone.getTimeZone("UTC")
+        }.format(Date())
+
+        val payload = buildSimklMediaItemJson(toStatus = status)
+        val simklSync = SimklSync(token, context)
+        simklSync.post("sync/add-to-list", payload, object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                runOnUiThread {
+                    Toast.makeText(this@DetailActivity, getString(R.string.failed_to_sync, "sync/add-to-list"), Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val isSuccess = response.isSuccessful
+                val responseStr = try { response.body?.string() } catch (_: Exception) { null }
+                val notFound = try {
+                    if (!responseStr.isNullOrEmpty()) {
+                        val root = JSONObject(responseStr)
+                        val nf = root.optJSONObject("not_found")
+                        val key = if (isMovie) "movies" else "shows"
+                        (nf?.optJSONArray(key)?.length() ?: 0) > 0
+                    } else false
+                } catch (_: Exception) { false }
+
+                val effectiveSuccess = isSuccess && !notFound
+                val msg = if (notFound) getString(R.string.media_details_not_found) else response.message
+                response.close()
+                if (effectiveSuccess) {
+                    val title = if (isMovie) movieDataObject.optString("title", movieTitle ?: "")
+                    else movieDataObject.optString("name", movieTitle ?: "")
+                    val type = if (isMovie) "movie" else "show"
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        addItemtoTmdb()
+                        SimklDatabaseHelper(context).use { simklDb ->
+                            simklDb.updateItemStatus(movieId, type, title, status, nowIso)
+                            if (!isMovie && status == "completed") {
+                                markAllSimklEpisodesWatched(simklDb, nowIso)
+                            }
+                        }
+                    }
+                }
+                runOnUiThread {
+                    if (effectiveSuccess) {
+                        simklStatus = status
+                        updateSimklButtonsUI()
+                        Toast.makeText(this@DetailActivity, getString(R.string.success), Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@DetailActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        })
+    }
+
+    private fun removeSimklItemFromHistoryAndWatchlist() {
+        val token = simklAccessToken ?: return
+        val removeListPayload = buildSimklMediaItemJson(toStatus = "remove")
+        val removeHistoryPayload = buildSimklMediaItemJson(idsOnly = true)
+        val simklSync = SimklSync(token, context)
+
+        simklSync.post("sync/add-to-list", removeListPayload, object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                runOnUiThread {
+                    Toast.makeText(this@DetailActivity, getString(R.string.failed_to_sync, "sync/add-to-list"), Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val isSuccess = response.isSuccessful
+                val msg = response.message
+                response.close()
+                if (!isSuccess) {
+                    runOnUiThread {
+                        Toast.makeText(this@DetailActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    return
+                }
+                simklSync.post("sync/history/remove", removeHistoryPayload, object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@DetailActivity,
+                                getString(R.string.failed_to_sync, "sync/history/remove"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+
+                    override fun onResponse(call: Call, histResponse: Response) {
+                        val histSuccess = histResponse.isSuccessful
+                        val histMsg = histResponse.message
+                        histResponse.close()
+                        if (!histSuccess) {
+                            runOnUiThread {
+                                Toast.makeText(this@DetailActivity, histMsg, Toast.LENGTH_SHORT).show()
+                            }
+                            return
+                        }
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                simklDb.clearItemStatusAndHistory(movieId, isMovie)
+                            }
+                        }
+                        runOnUiThread {
+                            simklStatus = null
+                            updateSimklButtonsUI()
+                            Toast.makeText(this@DetailActivity, getString(R.string.success), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                })
+            }
+        })
+    }
+
+    private fun syncSimklHistoryWatched(watchedAt: String) {
+        val token = simklAccessToken ?: return
+        val payload = buildSimklMediaItemJson(watchedAt = watchedAt)
+        val simklSync = SimklSync(token, context)
+        simklSync.post("sync/history", payload, object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                runOnUiThread {
+                    Toast.makeText(this@DetailActivity, getString(R.string.failed_to_sync, "sync/history"), Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val isSuccess = response.isSuccessful
+                val responseStr = try { response.body?.string() } catch (_: Exception) { null }
+                val notFound = try {
+                    if (!responseStr.isNullOrEmpty()) {
+                        val root = JSONObject(responseStr)
+                        val nf = root.optJSONObject("not_found")
+                        val key = if (isMovie) "movies" else "shows"
+                        (nf?.optJSONArray(key)?.length() ?: 0) > 0
+                    } else false
+                } catch (_: Exception) { false }
+
+                val effectiveSuccess = isSuccess && !notFound
+                val msg = if (notFound) getString(R.string.media_details_not_found) else response.message
+                response.close()
+                if (effectiveSuccess) {
+                    val title = if (isMovie) movieDataObject.optString("title", movieTitle ?: "")
+                    else movieDataObject.optString("name", movieTitle ?: "")
+                    val type = if (isMovie) "movie" else "show"
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        addItemtoTmdb()
+                        SimklDatabaseHelper(context).use { simklDb ->
+                            simklDb.updateItemStatus(movieId, type, title, "completed", watchedAt)
+                            if (!isMovie) {
+                                markAllSimklEpisodesWatched(simklDb, watchedAt)
+                            }
+                        }
+                    }
+                }
+                runOnUiThread {
+                    if (effectiveSuccess) {
+                        simklStatus = "completed"
+                        updateSimklButtonsUI()
+                        Toast.makeText(this@DetailActivity, getString(R.string.success), Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@DetailActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        })
+    }
+
+    private fun markAllSimklEpisodesWatched(simklDb: SimklDatabaseHelper, watchedAt: String) {
+        val allEpisodes = mutableListOf<Pair<Int, Int>>()
+        val seasonsArray = movieDataObject.optJSONArray("seasons")
+        if (seasonsArray != null && seasonsArray.length() > 0) {
+            for (i in 0 until seasonsArray.length()) {
+                val season = seasonsArray.optJSONObject(i) ?: continue
+                val seasonNumber = season.optInt("season_number", 0)
+                if (seasonNumber <= 0) continue
+                val episodeCount = season.optInt("episode_count", 0)
+                for (ep in 1..episodeCount) {
+                    allEpisodes.add(seasonNumber to ep)
+                }
+            }
+        }
+        if (allEpisodes.isEmpty()) {
+            TmdbDetailsDatabaseHelper(context).use { tmdbDb ->
+                val seasons = tmdbDb.getSeasonsForShow(movieId)
+                for (seasonNumber in seasons) {
+                    if (seasonNumber <= 0) continue
+                    val episodes = tmdbDb.getEpisodesForSeason(movieId, seasonNumber)
+                    for (ep in episodes) {
+                        allEpisodes.add(seasonNumber to ep)
+                    }
+                }
+            }
+        }
+        if (allEpisodes.isNotEmpty()) {
+            simklDb.markAllEpisodesWatched(movieId, allEpisodes, watchedAt)
+        }
+    }
+
+    private fun showSimklHistoryDialog() {
+        val dialog = BottomSheetDialog(this)
+        val dialogViewBinding = HistoryDialogTraktBinding.inflate(layoutInflater)
+        dialog.setContentView(dialogViewBinding.root)
+        dialog.show()
+
+        val iconSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 36f, resources.displayMetrics).toInt()
+        dialogViewBinding.providerIcon.layoutParams = dialogViewBinding.providerIcon.layoutParams.apply {
+            width = iconSizePx
+            height = iconSizePx
+        }
+        dialogViewBinding.providerIcon.setImageResource(R.drawable.ic_simkl_black)
+        dialogViewBinding.tvTitle.text = showTitle
+        dialogViewBinding.btnWatchingNow.visibility = View.GONE
+        dialogViewBinding.progressIndicator.visibility = View.VISIBLE
+
+        lifecycleScope.launch {
+            val lastWatchedStr = withContext(Dispatchers.IO) {
+                SimklDatabaseHelper(context).use { it.getLastWatched(movieId, isMovie) }
+            }
+            dialogViewBinding.progressIndicator.visibility = View.GONE
+            if (!lastWatchedStr.isNullOrEmpty()) {
+                dialogViewBinding.historyCard.visibility = View.VISIBLE
+                dialogViewBinding.timePlayed.visibility = View.GONE
+                dialogViewBinding.lastWatched.text = getString(R.string.last_watched, lastWatchedStr)
+            } else {
+                dialogViewBinding.historyCard.visibility = View.GONE
+            }
+        }
+
+        dialogViewBinding.removeHistory.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.remove_from_history))
+                .setMessage(getString(R.string.remove_from_history_confirmation))
+                .setPositiveButton(getString(R.string.yes)) { _, _ ->
+                    removeSimklItemFromHistoryAndWatchlist()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(getString(R.string.no), null)
+                .show()
+        }
+
+        dialogViewBinding.btnWatchedNow.setOnClickListener {
+            val currentDateTime = android.icu.text.SimpleDateFormat(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                Locale.ENGLISH
+            ).apply {
+                timeZone = android.icu.util.TimeZone.getTimeZone("UTC")
+            }.format(Date())
+            syncSimklHistoryWatched(currentDateTime)
+            dialog.dismiss()
+        }
+
+        dialogViewBinding.btnWatchedAtRelease.setOnClickListener {
+            val releaseDateStr = if (isMovie) movieDataObject.optString("release_date", "")
+            else movieDataObject.optString("first_air_date", "")
+            val watchedAt = if (releaseDateStr.isNotEmpty() && releaseDateStr != "null") "${releaseDateStr}T00:00:00.000Z" else {
+                android.icu.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ENGLISH).apply {
+                    timeZone = android.icu.util.TimeZone.getTimeZone("UTC")
+                }.format(Date())
+            }
+            syncSimklHistoryWatched(watchedAt)
+            dialog.dismiss()
+        }
+
+        dialogViewBinding.btnSelectDate.setOnClickListener {
+            dialogViewBinding.btnSave.visibility = View.VISIBLE
+            showDatePicker { selectedDate ->
+                dialogViewBinding.etSelectedDate.setText(selectedDate)
+            }
+        }
+
+        dialogViewBinding.btnSave.setOnClickListener {
+            val selectedDate = dialogViewBinding.etSelectedDate.text.toString()
+            if (selectedDate.isNotEmpty()) {
+                syncSimklHistoryWatched(selectedDate)
+                dialog.dismiss()
+            } else {
+                Toast.makeText(this, getString(R.string.please_select_a_date), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showSimklRatingDialog() {
+        val dialog = BottomSheetDialog(this)
+        val dialogViewBinding = RatingDialogTraktBinding.inflate(layoutInflater)
+        dialog.setContentView(dialogViewBinding.root)
+        dialog.show()
+
+        val iconSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 36f, resources.displayMetrics).toInt()
+        dialogViewBinding.providerIcon.layoutParams = dialogViewBinding.providerIcon.layoutParams.apply {
+            width = iconSizePx
+            height = iconSizePx
+        }
+        dialogViewBinding.providerIcon.setImageResource(R.drawable.ic_simkl_black)
+
+        val ratingSlider = dialogViewBinding.ratingSlider
+        val submitButton = dialogViewBinding.btnSubmit
+        val cancelButton = dialogViewBinding.btnCancel
+        val deleteButton = dialogViewBinding.btnDelete
+        val ratedAtField = dialogViewBinding.ratedDate
+        val progressIndicator = dialogViewBinding.progressIndicator
+
+        dialogViewBinding.tvTitle.text = showTitle
+        ratingSlider.stepSize = 1.0f
+        dialogViewBinding.btnChangeStepSize.visibility = View.GONE
+
+        progressIndicator.visibility = View.VISIBLE
+        lifecycleScope.launch(Dispatchers.IO) {
+            val currentRating = SimklDatabaseHelper(context).use { it.getItemRating(movieId, isMovie) }
+            withContext(Dispatchers.Main) {
+                progressIndicator.visibility = View.GONE
+                ratingSlider.value = currentRating.coerceIn(0, 10).toFloat()
+            }
+        }
+
+        val currentDateTime = android.icu.text.SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            Locale.ENGLISH
+        ).apply {
+            timeZone = android.icu.util.TimeZone.getTimeZone("UTC")
+        }.format(Date())
+        ratedAtField.setText(currentDateTime)
+
+        dialogViewBinding.btnSelectDate.setOnClickListener {
+            showDatePicker { selectedDate ->
+                ratedAtField.setText(selectedDate)
+            }
+        }
+
+        submitButton.setOnClickListener {
+            val rating = ratingSlider.value.toInt().coerceIn(1, 10)
+            val ratedAt = ratedAtField.text.toString().ifEmpty { currentDateTime }
+            val token = simklAccessToken ?: return@setOnClickListener
+            val title = if (isMovie) movieDataObject.optString("title", movieTitle ?: "")
+            else movieDataObject.optString("name", movieTitle ?: "")
+            val dateStr = if (isMovie) movieDataObject.optString("release_date", "")
+            else movieDataObject.optString("first_air_date", "")
+            val year = dateStr.take(4).toIntOrNull() ?: movieYear?.toIntOrNull() ?: 0
+
+            val mediaItem = JSONObject().apply {
+                put("rating", rating)
+                put("rated_at", ratedAt)
+                if (title.isNotEmpty()) put("title", title)
+                if (year > 0) put("year", year)
+                put("ids", JSONObject().apply { put("tmdb", movieId) })
+            }
+            val payload = JSONObject().apply {
+                if (isMovie) put("movies", JSONArray().put(mediaItem))
+                else put("shows", JSONArray().put(mediaItem))
+            }
+
+            val simklSync = SimklSync(token, context)
+            simklSync.post("sync/ratings", payload, object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    runOnUiThread {
+                        Toast.makeText(this@DetailActivity, getString(R.string.failed_to_sync, "sync/ratings"), Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val isSuccess = response.isSuccessful
+                    val msg = response.message
+                    response.close()
+                    if (isSuccess) {
+                        val type = if (isMovie) "movie" else "show"
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                simklDb.upsertItemRating(movieId, type, title, rating, ratedAt)
+                            }
+                            addItemtoTmdb()
+                        }
+                    }
+                    runOnUiThread {
+                        if (isSuccess) {
+                            simklRating = rating
+                            updateSimklButtonsUI()
+                            Toast.makeText(this@DetailActivity, getString(R.string.success), Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this@DetailActivity, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            })
+            dialog.dismiss()
+        }
+
+        deleteButton.setOnClickListener {
+            val token = simklAccessToken ?: return@setOnClickListener
+            val mediaItem = JSONObject().apply {
+                put("ids", JSONObject().apply { put("tmdb", movieId) })
+            }
+            val payload = JSONObject().apply {
+                if (isMovie) put("movies", JSONArray().put(mediaItem))
+                else put("shows", JSONArray().put(mediaItem))
+            }
+
+            val simklSync = SimklSync(token, context)
+            simklSync.post("sync/ratings/remove", payload, object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    runOnUiThread {
+                        Toast.makeText(this@DetailActivity, getString(R.string.failed_to_sync, "sync/ratings/remove"), Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val isSuccess = response.isSuccessful
+                    val msg = response.message
+                    response.close()
+                    if (isSuccess) {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                simklDb.removeItemRating(movieId, isMovie)
+                            }
+                        }
+                    }
+                    runOnUiThread {
+                        if (isSuccess) {
+                            simklRating = 0
+                            updateSimklButtonsUI()
+                            Toast.makeText(this@DetailActivity, getString(R.string.success), Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this@DetailActivity, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            })
+            dialog.dismiss()
+        }
+
+        cancelButton.setOnClickListener {
+            dialog.dismiss()
+        }
     }
 
     private fun launchUrl(context: Context, url: String) {
@@ -1694,7 +2312,12 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         syncTraktData("sync/ratings", rating, "", ratedAt, null, null, null, null, null, null)
     }
     private fun syncTraktData(endpoint: String, rating: Int, watchedAt: String, collectedAt: String?, mediaType: String?, resolution: String?, hdr: String?, audio: String?, audioChannels: String?, is3D: Boolean?) {
-        val traktApiService = TraktSync(tktaccessToken!!, context)
+        val token = tktaccessToken
+        if (token.isNullOrEmpty()) {
+            Toast.makeText(this@DetailActivity, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val traktApiService = TraktSync(token, context)
         val jsonBody = JSONObject().apply {
             if (isMovie) {
                 put("movies", JSONArray().apply { put(traktMediaObject) })
@@ -1901,7 +2524,12 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         }
     }
     private fun traktCheckin(endpoint: String, currentTime: String) {
-        val traktApiService = TraktSync(tktaccessToken!!, context)
+        val token = tktaccessToken
+        if (token.isNullOrEmpty()) {
+            Toast.makeText(this@DetailActivity, R.string.login_to_trakt, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val traktApiService = TraktSync(token, context)
         val jsonBody = traktCheckingObject ?: JSONObject()
         traktApiService.post(endpoint, jsonBody, object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -2262,20 +2890,21 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         return withContext(Dispatchers.IO) {
             try {
-                val response = client.newCall(request).execute()
-                if (response.isSuccessful) {
-                    val responseBody = response.body.string()
-                    if (responseBody != null) {
-                        val episodeJson = JSONObject(responseBody)
-                        episodeJson.put("show_id", showId)
-                        episodeJson
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val responseBody = response.body.string()
+                        if (responseBody != null) {
+                            val episodeJson = JSONObject(responseBody)
+                            episodeJson.put("show_id", showId)
+                            episodeJson
+                        } else {
+                            Log.e("DetailActivity", "Empty response body for episode details: S$seasonNumber E$episodeNumber")
+                            null
+                        }
                     } else {
-                        Log.e("DetailActivity", "Empty response body for episode details: S$seasonNumber E$episodeNumber")
+                        Log.e("DetailActivity", "API call failed for episode S$seasonNumber E$episodeNumber: ${response.code} ${response.message}")
                         null
                     }
-                } else {
-                    Log.e("DetailActivity", "API call failed for episode S$seasonNumber E$episodeNumber: ${response.code} ${response.message}")
-                    null
                 }
             } catch (e: Exception) {
                 Log.e("DetailActivity", "Exception fetching episode S$seasonNumber E$episodeNumber: ", e)
@@ -2484,7 +3113,8 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
             // Retrieve and present saved data of the show.
             val cursor = databaseHelper.getMovieCursor(movieId)
-            if (cursor.count > 0) {
+            try {
+                if (cursor.count > 0) {
                 cursor.moveToFirst()
                 // Set the rating to the personal rating of the user.
                 val personalRating = cursor.getFloat(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING))
@@ -2709,6 +3339,9 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
                 // Make it possible to change the values.
                 binding.editIcon.visibility = View.VISIBLE
+            }
+            } finally {
+                cursor.close()
             }
 
             // Set TMDB rating if it exists
@@ -3084,50 +3717,49 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 // Save the category to the database
                 val showValues = ContentValues()
                 database = databaseHelper.writableDatabase
-                val cursor = databaseHelper.getMovieCursor(movieId)
-
                 val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date())
                 val category = getCategoryNumber(position)
 
-                if (cursor.moveToFirst()) {
-                    if (category == MovieDatabaseHelper.CATEGORY_WATCHING) {
-                        if (cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE)) == null) {
-                            showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
-                            binding.startDateButton.text = currentDate
-                            binding.movieStartDate.text = getString(R.string.start_date, currentDate)
-                        }
-                    } else if (category == MovieDatabaseHelper.CATEGORY_WATCHED) {
-                        val startDate = cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE))
-                        if (startDate == null) {
-                            showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
-                            binding.startDateButton.text = currentDate
-                            binding.movieStartDate.text = getString(R.string.start_date, currentDate)
-                        }
-                        showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE, currentDate)
-                        binding.endDateButton.text = currentDate
-                        binding.movieFinishDate.text = getString(R.string.finish_date, currentDate)
-                    }
-
-                    // Check if the show is already watched and if the user changed the category.
-                    if (getCategoryNumber(position) == 1 && cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_CATEGORIES)) != getCategoryNumber(position)) {
-
-                        // If the user hasn't set their own watched value, automatically set it.
-                        val timesWatchedCount = cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED))
-                        if (timesWatchedCount == 0) { showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED, 1)
-                            binding.timesWatched.setText("1")
+                databaseHelper.getMovieCursor(movieId).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        if (category == MovieDatabaseHelper.CATEGORY_WATCHING) {
+                            if (cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE)) == null) {
+                                showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
+                                binding.startDateButton.text = currentDate
+                                binding.movieStartDate.text = getString(R.string.start_date, currentDate)
+                            }
+                        } else if (category == MovieDatabaseHelper.CATEGORY_WATCHED) {
+                            val startDate = cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE))
+                            if (startDate == null) {
+                                showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, currentDate)
+                                binding.startDateButton.text = currentDate
+                                binding.movieStartDate.text = getString(R.string.start_date, currentDate)
+                            }
+                            showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE, currentDate)
+                            binding.endDateButton.text = currentDate
+                            binding.movieFinishDate.text = getString(R.string.finish_date, currentDate)
                         }
 
-                        // Fetch seasons data and add to database if category is changed to "watched"
-                        lifecycleScope.launch {
-                            fetchMovieDetailsCoroutine()
-                            addSeasonsAndEpisodesToDatabase()
+                        // Check if the show is already watched and if the user changed the category.
+                        if (getCategoryNumber(position) == 1 && cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_CATEGORIES)) != getCategoryNumber(position)) {
+
+                            // If the user hasn't set their own watched value, automatically set it.
+                            val timesWatchedCount = cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED))
+                            if (timesWatchedCount == 0) { showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED, 1)
+                                binding.timesWatched.setText("1")
+                            }
+
+                            // Fetch seasons data and add to database if category is changed to "watched"
+                            lifecycleScope.launch {
+                                fetchMovieDetailsCoroutine()
+                                addSeasonsAndEpisodesToDatabase()
+                            }
                         }
                     }
                 }
 
                 showValues.put(MovieDatabaseHelper.COLUMN_CATEGORIES, getCategoryNumber(position))
                 database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                database.close()
             }
 
             // Initialize step size from SharedPreferences
@@ -3142,7 +3774,6 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_REWATCHED, timesWatched)
                     database = databaseHelper.writableDatabase
                     database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                    database.close()
 
                     // Update the view
                     binding.movieRewatched.text = getString(R.string.times_watched, timesWatched)
@@ -3171,7 +3802,6 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_RATING, value)
                     database = databaseHelper.writableDatabase
                     database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                    database.close()
 
                     // Update the view
                     val localizedTen = String.format(Locale.getDefault(), "%.1f", 10.0f)
@@ -3189,7 +3819,6 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     showValues.put(MovieDatabaseHelper.COLUMN_MOVIE_REVIEW, review)
                     database = databaseHelper.writableDatabase
                     database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
-                    database.close()
 
                     if (review.isNotEmpty()) {
                         binding.movieReviewText.text = getString(R.string.reviews, review)
@@ -4492,7 +5121,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
     private suspend fun fetchSimilarMovies(): String? = withContext(Dispatchers.IO) {
         var response: String? = null
         val movie = if (isMovie) SectionsPagerAdapter.MOVIE else SectionsPagerAdapter.TV
-        val url = "https://api.themoviedb.org/3/$movie/$movieId/recommendations" + getLanguageParameter2(applicationContext)
+        val url = "https://api.themoviedb.org/3/$movie/$movieId/recommendations" + getLanguageParameter2(applicationContext) + getAdultContentParameter(applicationContext)
         val client = com.wirelessalien.android.moviedb.NetworkClient.client
         val request = Request.Builder()
             .url(url)
@@ -5160,6 +5789,16 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     Toast.makeText(context, getString(R.string.could_not_get_trakt_id_for_this_show), Toast.LENGTH_SHORT).show()
                 }
             }
+        } else if (syncProvider == "simkl") {
+            val bottomSheet = SimklEpisodeBottomSheetFragment.newInstance(
+                showId,
+                seasonNumber,
+                episodeNumber,
+                movieTitle ?: "",
+                isMovie,
+                movieDataObject
+            )
+            bottomSheet.show(supportFragmentManager, SimklEpisodeBottomSheetFragment.TAG)
         } else if (syncProvider == "local" || preferences.getBoolean("force_local_sync", false)) {
             val bottomSheetDialog = BottomSheetDialog(this)
             val bottomSheetBinding = com.wirelessalien.android.moviedb.databinding.BottomSheetSeasonEpisodeBinding.inflate(layoutInflater)
@@ -5648,6 +6287,18 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             } catch (e: Exception) {
                 Toast.makeText(this, getString(R.string.custom_app_not_found), Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private var customTabsConnection: CustomTabsServiceConnection? = null
+
+    override fun onDestroy() {
+        super.onDestroy()
+        customTabsConnection?.let {
+            try {
+                unbindService(it)
+            } catch (_: Exception) {}
+            customTabsConnection = null
         }
     }
 }

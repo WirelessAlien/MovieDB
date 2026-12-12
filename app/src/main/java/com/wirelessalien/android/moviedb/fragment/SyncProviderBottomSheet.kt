@@ -29,9 +29,9 @@ import android.view.ViewGroup
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.wirelessalien.android.moviedb.BuildConfig
 import com.wirelessalien.android.moviedb.activity.MainActivity
 import com.wirelessalien.android.moviedb.databinding.DialogSyncProviderBinding
-import com.wirelessalien.android.moviedb.BuildConfig
 
 class SyncProviderBottomSheet : BottomSheetDialogFragment() {
 
@@ -62,6 +62,7 @@ class SyncProviderBottomSheet : BottomSheetDialogFragment() {
         when (syncProvider) {
             "local" -> binding.radioLocal.isChecked = true
             "trakt" -> binding.radioTrakt.isChecked = true
+            "simkl" -> binding.radioSimkl.isChecked = true
             "tmdb" -> binding.radioTmdb.isChecked = true
         }
 
@@ -73,62 +74,47 @@ class SyncProviderBottomSheet : BottomSheetDialogFragment() {
             binding.forceLocalSync.isEnabled = !isChecked
         }
 
-        binding.forceLocalSync.setOnCheckedChangeListener { _, isChecked ->
-            preferences.edit { putBoolean("force_local_sync", isChecked) }
-            // Apply HIDE_SAVED_PREFERENCE based on forceLocalSync state
-            if (isChecked) {
-                preferences.edit { putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, false) }
-            }
-        }
-
         binding.buttonOk.setOnClickListener {
             val selectedProvider = when {
                 binding.radioLocal.isChecked -> "local"
                 binding.radioTrakt.isChecked -> "trakt"
+                binding.radioSimkl.isChecked -> "simkl"
                 binding.radioTmdb.isChecked -> "tmdb"
                 else -> "local"
             }
 
-            // Apply preferences based on forceLocalSync *before* applying provider-specific settings
-            if (forceLocalSync) {
-                preferences.edit { putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, false) }
-            } else { // Only apply based on selected provider if forceLocalSync is NOT checked.
+            val forceLocal = binding.forceLocalSync.isChecked
+            preferences.edit {
+                putBoolean("force_local_sync", forceLocal)
                 when (selectedProvider) {
                     "local" -> {
-                        preferences.edit { putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true) }
-                        preferences.edit {
-                            putBoolean(
-                                MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE,
-                                true
-                            )
-                        }
-                        preferences.edit { putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, false) }
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, false)
                     }
                     "trakt" -> {
-                        preferences.edit { putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true) }
-                        preferences.edit {
-                            putBoolean(
-                                MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE,
-                                false
-                            )
-                        }
-                        preferences.edit { putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, true) }
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, false)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, !forceLocal)
+                    }
+                    "simkl" -> {
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, false)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, !forceLocal)
                     }
                     "tmdb" -> {
-                        preferences.edit { putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, false) }
-                        preferences.edit {
-                            putBoolean(
-                                MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE,
-                                true
-                            )
-                        }
-                        preferences.edit { putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, true) }
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, false)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, !forceLocal)
                     }
                 }
+                putString("sync_provider", selectedProvider)
+                putBoolean("sync_provider_dialog_shown", true)
             }
-
-            preferences.edit { putString("sync_provider", selectedProvider) }
-            preferences.edit { putBoolean("sync_provider_dialog_shown", true) }
 
             if (BuildConfig.FLAVOR == "foss") {
                 val omdbSetupShown = preferences.getBoolean("omdb_setup_shown", false)

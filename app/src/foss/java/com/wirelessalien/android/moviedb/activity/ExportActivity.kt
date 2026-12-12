@@ -36,6 +36,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -68,6 +69,7 @@ class ExportActivity : AppCompatActivity() {
     private var isJson: Boolean = false
     private var isCsv: Boolean = false
     private var isMovieOnly: Boolean = false
+    private var isZip: Boolean = false
     private var backupDirectoryUri: Uri? = null
     private var exportDirectoryUri: Uri? = null
     private lateinit var preferences: SharedPreferences
@@ -78,6 +80,7 @@ class ExportActivity : AppCompatActivity() {
                 input.endsWith(".json", true) -> "application/json"
                 input.endsWith(".csv", true) -> "text/csv"
                 input.endsWith(".db", true) -> "application/x-sqlite3"
+                input.endsWith(".zip", true) -> "application/zip"
                 else -> "application/octet-stream"
             }
             intent.type = mimeType
@@ -85,7 +88,7 @@ class ExportActivity : AppCompatActivity() {
         }
     }) { uri: Uri? ->
         uri?.let {
-            saveFileToUri(it, isJson, isCsv, isMovieOnly)
+            saveFileToUri(it, isJson, isCsv, isMovieOnly, isZip)
         }
     }
     private val openBackupDirectoryLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
@@ -180,7 +183,8 @@ class ExportActivity : AppCompatActivity() {
             binding.backupBtn.isEnabled = isChecked
 
             if (isChecked) {
-                if (backupDirectoryUri != null) {
+                val currentBackupUri = preferences.getString("db_backup_directory", null)
+                if (currentBackupUri != null) {
                     binding.backupBtn.icon = AppCompatResources.getDrawable(this, R.drawable.ic_check)
                 }
                 scheduleDatabaseExport()
@@ -198,20 +202,19 @@ class ExportActivity : AppCompatActivity() {
 
         val backupFileType = preferences.getString("backup_file_type", "DB")
         when (backupFileType) {
-            "DB" -> binding.chipDb.isChecked = true
-            "JSON" -> binding.chipJson.isChecked = true
-            "CSV (Movies and Shows)" -> binding.chipCsvMovies.isChecked = true
-            "CSV (All data)" -> binding.chipCsvAll.isChecked = true
-            else -> binding.chipDb.isChecked = true
+            "ZIP (Complete App Data)", "ZIP" -> binding.chipZip.isChecked = true
+            else -> {
+                binding.chipDb.isChecked = true
+                if (backupFileType != "DB") {
+                    preferences.edit().putString("backup_file_type", "DB").apply()
+                }
+            }
         }
 
         binding.backupFileTypeChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
             if (checkedIds.isNotEmpty()) {
                 val fileType = when (checkedIds.first()) {
-                    R.id.chip_db -> "DB"
-                    R.id.chip_json -> "JSON"
-                    R.id.chip_csv_movies -> "CSV (Movies and Shows)"
-                    R.id.chip_csv_all -> "CSV (All data)"
+                    R.id.chip_zip -> "ZIP (Complete App Data)"
                     else -> "DB"
                 }
                 preferences.edit().putString("backup_file_type", fileType).apply()
@@ -470,29 +473,34 @@ class ExportActivity : AppCompatActivity() {
         }
     }
 
-    fun promptUserToSaveFile(fileName: String, isJson: Boolean, isCsv: Boolean, isMovieOnly: Boolean) {
+    fun promptUserToSaveFile(fileName: String, isJson: Boolean, isCsv: Boolean, isMovieOnly: Boolean, isZip: Boolean = false) {
         this.isJson = isJson
         this.isCsv = isCsv
         this.isMovieOnly = isMovieOnly
+        this.isZip = isZip
         createFileLauncher.launch(fileName)
     }
 
-    private fun saveFileToUri(uri: Uri, isJson: Boolean, isCsv: Boolean, isMovieOnly: Boolean) {
-        CoroutineScope(Dispatchers.IO).launch {
+    private fun saveFileToUri(uri: Uri, isJson: Boolean, isCsv: Boolean, isMovieOnly: Boolean, isZip: Boolean) {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
                 contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    if (isJson) {
+                    if (isZip) {
+                        com.wirelessalien.android.moviedb.helper.AppDataZipHelper.exportAppDataToZip(applicationContext, outputStream)
+                    } else if (isJson) {
                         val databaseHelper = MovieDatabaseHelper(applicationContext)
                         val json = databaseHelper.readableDatabase.use { db ->
                             databaseHelper.getJSONExportString(db)
                         }
                         outputStream.write(json.toByteArray())
+                        outputStream.flush()
                     } else if (isCsv) {
                         val databaseHelper = MovieDatabaseHelper(applicationContext)
                         val csv = databaseHelper.readableDatabase.use { db ->
                             databaseHelper.getCSVExportString(db, isMovieOnly)
                         }
                         outputStream.write(csv.toByteArray())
+                        outputStream.flush()
                     } else {
                         val dynamicPath = context.getDatabasePath(MovieDatabaseHelper.databaseFileName).absolutePath
                         val currentDB = File(dynamicPath)
@@ -501,17 +509,15 @@ class ExportActivity : AppCompatActivity() {
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(this@ExportActivity, getString(R.string.database_not_found), Toast.LENGTH_SHORT).show()
                             }
+                            return@launch
                         }
 
-                        val fileChannel = FileInputStream(currentDB).channel
-                        val buffer = ByteBuffer.allocate(fileChannel.size().toInt())
-                        fileChannel.read(buffer)
-                        buffer.flip()
-                        val byteArray = ByteArray(buffer.remaining())
-                        buffer[byteArray]
-                        outputStream.write(byteArray)
+                        com.wirelessalien.android.moviedb.helper.AppDataZipHelper.checkpointDatabase(currentDB)
+                        FileInputStream(currentDB).use { fis ->
+                            fis.copyTo(outputStream)
+                        }
+                        outputStream.flush()
                     }
-                    outputStream.flush()
                     withContext(Dispatchers.Main) {
                         Toast.makeText(this@ExportActivity, getString(R.string.write_to_external_storage_as) + uri.path, Toast.LENGTH_SHORT).show()
                     }

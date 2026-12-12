@@ -49,30 +49,32 @@ class UpdateTvShowStatusWorker(appContext: Context, workerParams: WorkerParamete
         val movieDbHelper = MovieDatabaseHelper(applicationContext)
         val tmdbDbHelper = TmdbDetailsDatabaseHelper(applicationContext)
 
-        movieDbHelper.readableDatabase.use { movieDb ->
-            val cursor = movieDb.query(
-                MovieDatabaseHelper.TABLE_MOVIES,
-                arrayOf(MovieDatabaseHelper.COLUMN_MOVIES_ID),
-                "${MovieDatabaseHelper.COLUMN_MOVIE} = 0", // Select only TV shows
-                null, null, null, null
-            )
+        movieDbHelper.use { movieHelper ->
+            tmdbDbHelper.use { tmdbHelper ->
+                val movieDb = movieHelper.writableDatabase
+                movieDb.query(
+                    MovieDatabaseHelper.TABLE_MOVIES,
+                    arrayOf(MovieDatabaseHelper.COLUMN_MOVIES_ID),
+                    "${MovieDatabaseHelper.COLUMN_MOVIE} = 0", // Select only TV shows
+                    null, null, null, null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_MOVIES_ID))
 
-            while (cursor.moveToNext()) {
-                val tmdbId = cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_MOVIES_ID))
+                        val totalEpisodes = tmdbHelper.getTotalEpisodesForShow(tmdbId)
+                        val watchedEpisodes = movieHelper.getSeenEpisodesCount(tmdbId)
 
-                val totalEpisodes = tmdbDbHelper.getTotalEpisodesForShow(tmdbId)
-                val watchedEpisodes = movieDbHelper.getSeenEpisodesCount(tmdbId)
-
-                if (watchedEpisodes in 1 until totalEpisodes) {
-                    val values = ContentValues().apply {
-                        put(MovieDatabaseHelper.COLUMN_CATEGORIES, MovieDatabaseHelper.CATEGORY_WATCHING)
+                        if (watchedEpisodes in 1 until totalEpisodes) {
+                            val values = ContentValues().apply {
+                                put(MovieDatabaseHelper.COLUMN_CATEGORIES, MovieDatabaseHelper.CATEGORY_WATCHING)
+                            }
+                            val selection = "${MovieDatabaseHelper.COLUMN_MOVIES_ID} = ? AND ${MovieDatabaseHelper.COLUMN_MOVIE} = 0"
+                            val selectionArgs = arrayOf(tmdbId.toString())
+                            movieDb.update(MovieDatabaseHelper.TABLE_MOVIES, values, selection, selectionArgs)
+                        }
                     }
-                    val selection = "${MovieDatabaseHelper.COLUMN_MOVIES_ID} = ? AND ${MovieDatabaseHelper.COLUMN_MOVIE} = 0"
-                    val selectionArgs = arrayOf(tmdbId.toString())
-                    movieDb.update(MovieDatabaseHelper.TABLE_MOVIES, values, selection, selectionArgs)
                 }
             }
-            cursor.close()
         }
     }
 }

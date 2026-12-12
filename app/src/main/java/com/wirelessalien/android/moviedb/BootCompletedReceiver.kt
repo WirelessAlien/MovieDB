@@ -32,38 +32,48 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == "android.intent.action.QUICKBOOT_POWERON") {
-            val dbHelper = ScheduledNotificationDatabaseHelper(context)
-            val scheduledNotifications = dbHelper.getAllScheduledNotifications()
+            val pendingResult = goAsync()
+            Thread {
+                try {
+                    val dbHelper = ScheduledNotificationDatabaseHelper(context.applicationContext)
+                    val scheduledNotifications = dbHelper.use { it.getAllScheduledNotifications() }
+                    val now = System.currentTimeMillis()
+                    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    for (notification in scheduledNotifications) {
+                        if (notification.alarmTime <= now) {
+                            continue
+                        }
+                        val notificationIntent = Intent(context, NotificationReceiver::class.java).apply {
+                            putExtra("title", notification.title)
+                            putExtra("episodeName", notification.episodeName)
+                            putExtra("episodeNumber", notification.episodeNumber)
+                            putExtra("notificationKey", notification.notificationKey)
+                            putExtra("type", notification.type)
+                            putExtra("notificationId", notification.id)
+                        }
 
-            for (notification in scheduledNotifications) {
-                val notificationIntent = Intent(context, NotificationReceiver::class.java).apply {
-                    putExtra("title", notification.title)
-                    putExtra("episodeName", notification.episodeName)
-                    putExtra("episodeNumber", notification.episodeNumber)
-                    putExtra("notificationKey", notification.notificationKey)
-                    putExtra("type", notification.type)
-                    putExtra("notificationId", notification.id)
-                }
+                        val pendingIntent = PendingIntent.getBroadcast(
+                            context,
+                            notification.id.toInt(),
+                            notificationIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
 
-                val pendingIntent = PendingIntent.getBroadcast(
-                    context,
-                    notification.id.toInt(),
-                    notificationIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    if (alarmManager.canScheduleExactAlarms()) {
-                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, notification.alarmTime, pendingIntent)
-                    } else {
-                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, notification.alarmTime, pendingIntent)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            if (alarmManager.canScheduleExactAlarms()) {
+                                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, notification.alarmTime, pendingIntent)
+                            } else {
+                                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, notification.alarmTime, pendingIntent)
+                            }
+                        } else {
+                            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, notification.alarmTime, pendingIntent)
+                        }
                     }
-                } else {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, notification.alarmTime, pendingIntent)
+                } finally {
+                    pendingResult.finish()
                 }
-            }
+            }.start()
         }
     }
 }

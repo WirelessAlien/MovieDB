@@ -62,6 +62,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.wirelessalien.android.moviedb.BuildConfig
 import com.wirelessalien.android.moviedb.NotificationReceiver
 import com.wirelessalien.android.moviedb.R
+import com.wirelessalien.android.moviedb.activity.MainActivity
 import com.wirelessalien.android.moviedb.activity.SettingsActivity
 import com.wirelessalien.android.moviedb.adapter.SectionsPagerAdapter
 import com.wirelessalien.android.moviedb.databinding.DialogSyncProviderBinding
@@ -76,6 +77,7 @@ import com.wirelessalien.android.moviedb.data.PurchaseStatus
 import com.wirelessalien.android.moviedb.fragment.BillingBottomSheetFragment
 
 import com.wirelessalien.android.moviedb.work.WeeklyWorkerTkt
+import com.wirelessalien.android.moviedb.work.WeeklyWorkerSimkl
 import android.text.InputType
 import android.util.Patterns
 import com.wirelessalien.android.moviedb.NetworkClient
@@ -272,20 +274,50 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
             }
         }
 
+        val hideHomeTab = findPreference<CheckBoxPreference>("key_hide_home_tab")
+        val hideMoviesTab = findPreference<CheckBoxPreference>("key_hide_movies_tab")
+        val hideSeriesTab = findPreference<CheckBoxPreference>("key_hide_series_tab")
+        val hideSavedTab = findPreference<CheckBoxPreference>("key_hide_saved_tab")
+        val hidePeopleTab = findPreference<CheckBoxPreference>("key_hide_people_tab")
         val hideAccountTab = findPreference<CheckBoxPreference>("key_hide_account_tab")
         val hideAccountTktTab = findPreference<CheckBoxPreference>("key_hide_account_tkt_tab")
+        val hideAccountSimklTab = findPreference<CheckBoxPreference>("key_hide_account_simkl_tab")
+
+        val allTabPreferences = listOf(
+            hideHomeTab, hideMoviesTab, hideSeriesTab, hideSavedTab,
+            hidePeopleTab, hideAccountTab, hideAccountTktTab, hideAccountSimklTab
+        )
 
         val preferenceChangeListener = Preference.OnPreferenceChangeListener { preference, newValue ->
             val newState = newValue as Boolean
 
+            // If we are unchecking a box (i.e. showing a tab), make sure we don't exceed 5 visible tabs
+            if (!newState) {
+                var visibleCount = 0
+                for (tabPref in allTabPreferences) {
+                    if (tabPref != null && tabPref.key != preference.key && !tabPref.isChecked) {
+                        visibleCount++
+                    }
+                }
+                if (visibleCount >= 5) {
+                    Toast.makeText(requireContext(), getString(R.string.max_tabs_displayed), Toast.LENGTH_SHORT).show()
+                    return@OnPreferenceChangeListener false
+                }
+            }
+
             when (preference.key) {
                 "key_hide_account_tab" -> {
-                    if (!newState && !hideAccountTktTab?.isChecked!!) {
+                    if (!newState && (hideAccountTktTab?.isChecked == false || hideAccountSimklTab?.isChecked == false)) {
                         return@OnPreferenceChangeListener false
                     }
                 }
                 "key_hide_account_tkt_tab" -> {
-                    if (!newState && !hideAccountTab?.isChecked!!) {
+                    if (!newState && (hideAccountTab?.isChecked == false || hideAccountSimklTab?.isChecked == false)) {
+                        return@OnPreferenceChangeListener false
+                    }
+                }
+                "key_hide_account_simkl_tab" -> {
+                    if (!newState && (hideAccountTab?.isChecked == false || hideAccountTktTab?.isChecked == false)) {
                         return@OnPreferenceChangeListener false
                     }
                 }
@@ -293,8 +325,7 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
             true
         }
 
-        hideAccountTab?.onPreferenceChangeListener = preferenceChangeListener
-        hideAccountTktTab?.onPreferenceChangeListener = preferenceChangeListener
+        allTabPreferences.forEach { it?.onPreferenceChangeListener = preferenceChangeListener }
 
         val syncProvider = findPreference<Preference>("sync_provider")
 
@@ -467,6 +498,58 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
                 }
                 true
             }
+        }
+
+        findPreference<SwitchPreferenceCompat>("key_auto_sync_simkl_data")?.let { preference ->
+            val simklToken = preferences.getString("simkl_access_token", null)
+            preference.isEnabled = !simklToken.isNullOrEmpty()
+
+            if (!preference.isEnabled) {
+                preference.summary = getString(R.string.simkl_login_required)
+                preference.isChecked = false
+                WorkManager.getInstance(requireContext()).cancelUniqueWork("weekly_work_simkl")
+            }
+
+            preference.setOnPreferenceChangeListener { _, newValue ->
+                if (newValue as Boolean) {
+                    val connectivityManager = requireContext().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val network = connectivityManager.activeNetwork
+                    val networkCapabilities = connectivityManager.getNetworkCapabilities(network)
+                    if (networkCapabilities != null && networkCapabilities.hasCapability(
+                            NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        val constraints = Constraints.Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build()
+
+                        val weeklyWorkRequest = PeriodicWorkRequest.Builder(WeeklyWorkerSimkl::class.java, 7, TimeUnit.DAYS)
+                            .setConstraints(constraints)
+                            .build()
+
+                        WorkManager.getInstance(requireContext()).enqueueUniquePeriodicWork(
+                            "weekly_work_simkl",
+                            ExistingPeriodicWorkPolicy.UPDATE,
+                            weeklyWorkRequest
+                        )
+                    } else {
+                        Toast.makeText(requireContext(), getString(R.string.no_internet_connection), Toast.LENGTH_SHORT).show()
+                        preference.isChecked = false
+                        return@setOnPreferenceChangeListener false
+                    }
+                } else {
+                    WorkManager.getInstance(requireContext()).cancelUniqueWork("weekly_work_simkl")
+                }
+                true
+            }
+        }
+
+        findPreference<Preference>("simkl_attribution_key")?.setOnPreferenceClickListener {
+            val url = "https://simkl.com"
+            try {
+                CustomTabsIntent.Builder().build().launchUrl(requireContext(), url.toUri())
+            } catch (_: Exception) {
+                startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            }
+            true
         }
 
         findPreference<SwitchPreferenceCompat>("key_auto_update_episode_data")?.let { preference ->
@@ -736,6 +819,7 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         when (syncProvider) {
             "local" -> dialogBinding.radioLocal.isChecked = true
             "trakt" -> dialogBinding.radioTrakt.isChecked = true
+            "simkl" -> dialogBinding.radioSimkl.isChecked = true
             "tmdb" -> dialogBinding.radioTmdb.isChecked = true
         }
 
@@ -755,12 +839,54 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
             val selectedProvider = when {
                 dialogBinding.radioLocal.isChecked -> "local"
                 dialogBinding.radioTrakt.isChecked -> "trakt"
+                dialogBinding.radioSimkl.isChecked -> "simkl"
                 dialogBinding.radioTmdb.isChecked -> "tmdb"
                 else -> "local"
             }
 
-            preferences.edit { putString("sync_provider", selectedProvider) }
-            preferences.edit { putBoolean("sync_provider_dialog_shown", true) }
+            val forceLocal = dialogBinding.forceLocalSync.isChecked
+            preferences.edit {
+                when (selectedProvider) {
+                    "local" -> {
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, false)
+                    }
+                    "trakt" -> {
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, false)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, !forceLocal)
+                    }
+                    "simkl" -> {
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, false)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, !forceLocal)
+                    }
+                    "tmdb" -> {
+                        putBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, false)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
+                        putBoolean(MainActivity.HIDE_SAVED_PREFERENCE, !forceLocal)
+                    }
+                }
+                putString("sync_provider", selectedProvider)
+                putBoolean("sync_provider_dialog_shown", true)
+            }
+
+            findPreference<CheckBoxPreference>("key_hide_account_tab")?.isChecked =
+                preferences.getBoolean(MainActivity.HIDE_ACCOUNT_PREFERENCE, true)
+            findPreference<CheckBoxPreference>("key_hide_account_tkt_tab")?.isChecked =
+                preferences.getBoolean(MainActivity.HIDE_ACCOUNT_TKT_PREFERENCE, true)
+            findPreference<CheckBoxPreference>("key_hide_account_simkl_tab")?.isChecked =
+                preferences.getBoolean(MainActivity.HIDE_ACCOUNT_SIMKL_PREFERENCE, true)
+            findPreference<CheckBoxPreference>("key_hide_saved_tab")?.isChecked =
+                preferences.getBoolean(MainActivity.HIDE_SAVED_PREFERENCE, false)
+            findPreference<CheckBoxPreference>("key_hide_people_tab")?.isChecked =
+                preferences.getBoolean(MainActivity.HIDE_PEOPLE_PREFERENCE, true)
+
             dialog.dismiss()
         }
 
@@ -843,7 +969,15 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         if (key == "user_has_active_purchase" || key == "billing_error_timestamp") {
             checkSubscriptionIssue()
         }
-        if (key == SectionsPagerAdapter.HIDE_MOVIES_PREFERENCE || key == SectionsPagerAdapter.HIDE_ACCOUNT_PREFERENCE || key == SectionsPagerAdapter.HIDE_SAVED_PREFERENCE || key == SectionsPagerAdapter.HIDE_SERIES_PREFERENCE) {
+        if (key == SectionsPagerAdapter.HIDE_HOME_PREFERENCE ||
+            key == SectionsPagerAdapter.HIDE_MOVIES_PREFERENCE ||
+            key == SectionsPagerAdapter.HIDE_SERIES_PREFERENCE ||
+            key == SectionsPagerAdapter.HIDE_SAVED_PREFERENCE ||
+            key == MainActivity.HIDE_PEOPLE_PREFERENCE ||
+            key == SectionsPagerAdapter.HIDE_ACCOUNT_PREFERENCE ||
+            key == SectionsPagerAdapter.HIDE_ACCOUNT_TKT_PREFERENCE ||
+            key == SectionsPagerAdapter.HIDE_ACCOUNT_SIMKL_PREFERENCE
+        ) {
             (requireActivity() as SettingsActivity).mTabsPreferenceChanged = true
         }
         if (key == ThemeHelper.AMOLED_THEME_PREFERENCE) {

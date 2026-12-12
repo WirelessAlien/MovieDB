@@ -41,6 +41,8 @@ class TktAutoSyncWorker(
             val syncManager = TraktAutoSyncManager(applicationContext)
             syncManager.syncMediaToTrakt()
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.retry()
         }

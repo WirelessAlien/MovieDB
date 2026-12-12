@@ -31,7 +31,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class GetTVSeason(private val tvShowId: Int, context: Context?) : Thread() {
-    private lateinit var seasons: MutableList<TVSeason>
+    private var seasons: MutableList<TVSeason>? = null
     private var tvShowName: String? = null
     private val preferences: SharedPreferences
     private val apiKey: String?
@@ -42,42 +42,47 @@ class GetTVSeason(private val tvShowId: Int, context: Context?) : Thread() {
     }
 
     override fun run() {
+        var connection: HttpURLConnection? = null
         try {
             val url = URL("https://api.themoviedb.org/3/tv/$tvShowId?api_key=$apiKey")
-            val connection = url.openConnection() as HttpURLConnection
+            connection = url.openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
-            val reader = BufferedReader(InputStreamReader(connection.inputStream))
-            var line: String?
             val builder = StringBuilder()
-            while (reader.readLine().also { line = it } != null) {
-                builder.append(line)
+            BufferedReader(InputStreamReader(connection.inputStream)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    builder.append(line)
+                }
             }
             val jsonResponse = JSONObject(builder.toString())
-            tvShowName = jsonResponse.getString("name")
-            val response = jsonResponse.getJSONArray("seasons")
-            seasons = ArrayList()
+            tvShowName = jsonResponse.optString("name", "")
+            val response = jsonResponse.optJSONArray("seasons") ?: return
+            val parsedSeasons = ArrayList<TVSeason>()
             for (i in 0 until response.length()) {
                 val seasonJson = response.getJSONObject(i)
-                val seasonNumber = seasonJson.getInt("season_number")
+                val seasonNumber = seasonJson.optInt("season_number", -1)
                 if (seasonNumber > 0) {
                     val season = TVSeason()
                     season.tvShowName = tvShowName
-                    season.airDate = seasonJson.getString("air_date")
-                    season.episodeCount = seasonJson.getInt("episode_count")
-                    season.id = seasonJson.getInt("id")
-                    season.name = seasonJson.getString("name")
-                    season.overview = seasonJson.getString("overview")
-                    season.setPosterPath(seasonJson.getString("poster_path"))
+                    season.airDate = if (seasonJson.isNull("air_date")) "" else seasonJson.optString("air_date", "")
+                    season.episodeCount = seasonJson.optInt("episode_count", 0)
+                    season.id = seasonJson.optInt("id", 0)
+                    season.name = if (seasonJson.isNull("name")) "" else seasonJson.optString("name", "")
+                    season.overview = if (seasonJson.isNull("overview")) "" else seasonJson.optString("overview", "")
+                    season.setPosterPath(if (seasonJson.isNull("poster_path")) "" else seasonJson.optString("poster_path", ""))
                     season.seasonNumber = seasonNumber
-                    season.voteAverage = seasonJson.getDouble("vote_average")
-                    seasons.add(season)
+                    season.voteAverage = seasonJson.optDouble("vote_average", 0.0)
+                    parsedSeasons.add(season)
                 }
             }
+            seasons = parsedSeasons
             val editor = preferences.edit()
             editor.putInt("tvShowId", tvShowId)
             editor.apply()
         } catch (e: Exception) {
             e.printStackTrace()
+        } finally {
+            connection?.disconnect()
         }
     }
 

@@ -78,6 +78,7 @@ class AccountDataFragmentTkt : BaseFragment() {
     private lateinit var activityBinding: ActivityMainBinding
     private val client = com.wirelessalien.android.moviedb.NetworkClient.client
     private var traktReceiver: BroadcastReceiver? = null
+    private var pendingReload = false
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,15 +105,7 @@ class AccountDataFragmentTkt : BaseFragment() {
         }
 
         if (accessToken != null) {
-            val getTraktSyncData = GetTraktSyncData(requireContext(), accessToken, clientId)
-            getTraktSyncData.fetchCurrentlyWatching { response ->
-                if (response.isNotEmpty()) {
-                    updateCurrentlyWatchingUI(response)
-                    binding.currentlyWatchingContainer.visibility = View.VISIBLE
-                } else {
-                    binding.currentlyWatchingContainer.visibility = View.GONE
-                }
-            }
+            fetchCurrentlyWatching()
         }
 
         binding.removeCheckinButton.setOnClickListener {
@@ -122,8 +115,14 @@ class AccountDataFragmentTkt : BaseFragment() {
         return view
     }
 
+    @SuppressLint("InlinedApi", "UnspecifiedRegisterReceiverFlag")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        registerTraktSyncReceiver()
+        if (TraktSyncService.isSyncing()) {
+            binding.swipeRefreshLayout.isRefreshing = true
+        }
 
         requireActivity().addMenuProvider(object : MenuProvider {
             override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -148,9 +147,9 @@ class AccountDataFragmentTkt : BaseFragment() {
             override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
                 return when (menuItem.itemId) {
                     R.id.account_swap -> {
-                        val accountDataFragment = AccountDataFragment()
+                        val accountDataFragmentSimkl = AccountDataFragmentSimkl()
                         requireActivity().supportFragmentManager.beginTransaction()
-                            .replace(R.id.container, accountDataFragment).commit()
+                            .replace(R.id.container, accountDataFragmentSimkl).commit()
                         true
                     }
 
@@ -339,8 +338,86 @@ class AccountDataFragmentTkt : BaseFragment() {
         }
     }
 
+    @SuppressLint("InlinedApi", "UnspecifiedRegisterReceiverFlag")
+    private fun registerTraktSyncReceiver() {
+        traktReceiver?.let {
+            try {
+                requireContext().unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+
+        traktReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (!isAdded || view == null) return
+                when (intent?.action) {
+                    TraktSyncService.ACTION_SERVICE_STARTED -> {
+                        binding.swipeRefreshLayout.isRefreshing = true
+                    }
+                    TraktSyncService.ACTION_SERVICE_COMPLETED -> {
+                        binding.swipeRefreshLayout.isRefreshing = false
+                        accessToken = sharedPreferences.getString("trakt_access_token", null)
+                        if (accessToken != null) {
+                            fetchCurrentlyWatching()
+                        }
+                        if (isResumed) {
+                            pendingReload = false
+                            reloadFragment()
+                        } else {
+                            pendingReload = true
+                        }
+                    }
+                }
+            }
+        }
+
+        val filter = IntentFilter().apply {
+            addAction(TraktSyncService.ACTION_SERVICE_STARTED)
+            addAction(TraktSyncService.ACTION_SERVICE_COMPLETED)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                requireContext().registerReceiver(traktReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                requireContext().registerReceiver(traktReceiver, filter)
+            }
+        } catch (e: IllegalStateException) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun fetchCurrentlyWatching() {
+        val token = accessToken ?: return
+        val getTraktSyncData = GetTraktSyncData(requireContext(), token, clientId)
+        getTraktSyncData.fetchCurrentlyWatching { response ->
+            activity?.runOnUiThread {
+                if (!isAdded || view == null) return@runOnUiThread
+                if (response.isNotEmpty()) {
+                    updateCurrentlyWatchingUI(response)
+                    binding.currentlyWatchingContainer.visibility = View.VISIBLE
+                } else {
+                    binding.currentlyWatchingContainer.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        traktReceiver?.let {
+            try {
+                requireContext().unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        traktReceiver = null
+        super.onDestroyView()
+    }
+
     override fun onResume() {
         super.onResume()
+        accessToken = sharedPreferences.getString("trakt_access_token", null)
+        binding.swipeRefreshLayout.isRefreshing = TraktSyncService.isSyncing()
+        pendingReload = false
         reloadFragment()
         activityBinding.fab.visibility = View.GONE
         activityBinding.fab2.visibility = View.GONE
@@ -405,6 +482,7 @@ class AccountDataFragmentTkt : BaseFragment() {
             .setView(dialogBinding.root)
             .setPositiveButton(getString(R.string.ok)) { _, _ ->
                 if (allSwitch.isChecked) {
+                    accessToken = sharedPreferences.getString("trakt_access_token", null)
                     binding.swipeRefreshLayout.isRefreshing = true
                     val intent = Intent(requireContext(), TraktSyncService::class.java).apply {
                         action = TraktSyncService.ACTION_START_SERVICE
@@ -417,34 +495,6 @@ class AccountDataFragmentTkt : BaseFragment() {
                     } else {
                         requireContext().startService(intent)
                     }
-
-                    traktReceiver = object : BroadcastReceiver() {
-                        override fun onReceive(context: Context?, intent: Intent?) {
-                            try {
-                                context?.unregisterReceiver(this)
-                            } catch (e: IllegalArgumentException) {
-                                e.printStackTrace()
-                            }
-
-                            if (!isAdded || !isResumed) return
-
-                            binding.swipeRefreshLayout.isRefreshing = false
-                            reloadFragment()
-                        }
-                    }
-
-                    val filter = IntentFilter(TraktSyncService.ACTION_SERVICE_COMPLETED)
-
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            requireContext().registerReceiver(traktReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                        } else {
-                            requireContext().registerReceiver(traktReceiver, filter)
-                        }
-                    } catch (e: IllegalStateException) {
-                        e.printStackTrace()
-                    }
-
                 } else {
                     sharedPreferences.edit().putStringSet("selected_options", selectedOptions).apply()
                     refreshData(selectedOptions)
@@ -554,15 +604,16 @@ class AccountDataFragmentTkt : BaseFragment() {
 
 
     private fun showTmdbDetailsDialog() {
-        val binding = DialogProgressIndicatorBinding.inflate(LayoutInflater.from(context))
+        val dialogBinding = DialogProgressIndicatorBinding.inflate(LayoutInflater.from(context))
         var job: Job? = null
 
         val tmdbDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.fetching_tmdb_data))
-            .setView(binding.root)
+            .setView(dialogBinding.root)
             .setCancelable(false)
             .setNegativeButton(getString(R.string.cancel)) { dialog, _ ->
                 job?.cancel()
+                binding.swipeRefreshLayout.isRefreshing = false
                 dialog.dismiss()
             }
             .create()
@@ -578,16 +629,26 @@ class AccountDataFragmentTkt : BaseFragment() {
             val getTmdbDetails = GetTmdbDetails(requireContext(), tmdbApiKey ?: "")
             getTmdbDetails.fetchAndSaveTmdbDetails { showTitle, progress ->
                 lifecycleScope.launch(Dispatchers.Main) {
-                    binding.progressText.text = showTitle
-                    binding.progressIndicator.progress = progress
+                    dialogBinding.progressText.text = showTitle
+                    dialogBinding.progressIndicator.progress = progress
                 }
             }
             tmdbDialog.dismiss()
+            binding.swipeRefreshLayout.isRefreshing = false
             reloadFragment()
         }
     }
 
     private fun reloadFragment() {
+        accessToken = sharedPreferences.getString("trakt_access_token", null)
+        if (accessToken == null) {
+            if (isAdded && activity != null) {
+                childFragmentManager.beginTransaction()
+                    .replace(R.id.fragment_container, LoginFragmentTkt())
+                    .commit()
+            }
+            return
+        }
         val selectedFragment: Fragment? = when (binding.tabs.selectedTabPosition) {
             0 -> CalanderFragmentTkt()
             1 -> ProgressFragmentTkt()

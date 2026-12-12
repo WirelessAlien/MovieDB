@@ -65,20 +65,21 @@ class UpdateWorker(appContext: Context, workerParams: WorkerParameters) :
             .url("https://api.github.com/repos/WirelessAlien/MovieDB/releases/latest")
             .build()
         return try {
-            val response = client.newCall(request).execute()
-            if (response.isSuccessful) {
-                val responseBody = response.body?.string()
-                val releaseInfo = Gson().fromJson(responseBody, GithubRelease::class.java)
-                val assets = releaseInfo.assets
-                val downloadUrl = assets.find { it.name.endsWith(".apk") && !it.name.contains("-plus") }?.browser_download_url
-                val plusDownloadUrl = assets.find { it.name.endsWith("-plus.apk") }?.browser_download_url
-                if (downloadUrl != null && plusDownloadUrl != null) {
-                    Release(releaseInfo.tag_name.replace("v", ""), downloadUrl, plusDownloadUrl, releaseInfo.body)
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val responseBody = response.body?.string() ?: return null
+                    val releaseInfo = Gson().fromJson(responseBody, GithubRelease::class.java) ?: return null
+                    val assets = releaseInfo.assets ?: emptyList()
+                    val downloadUrl = assets.find { it.name.endsWith(".apk") && !it.name.contains("-plus") }?.browser_download_url
+                    val plusDownloadUrl = assets.find { it.name.endsWith("-plus.apk") }?.browser_download_url
+                    if (downloadUrl != null && plusDownloadUrl != null) {
+                        Release(releaseInfo.tag_name.replace("v", ""), downloadUrl, plusDownloadUrl, releaseInfo.body ?: "")
+                    } else {
+                        null
+                    }
                 } else {
                     null
                 }
-            } else {
-                null
             }
         } catch (e: IOException) {
             Log.e("UpdateWorker", "Network error while fetching latest release", e)

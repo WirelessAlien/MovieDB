@@ -30,7 +30,7 @@ class EpisodeReminderDatabaseHelper(context: Context?) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 3) {
+        if (oldVersion < 2) {
             // Add new columns to existing table
             val alterTableQueries = arrayOf(
                 "ALTER TABLE $TABLE_EPISODE_REMINDERS ADD COLUMN $COL_TYPE TEXT;",
@@ -60,7 +60,6 @@ class EpisodeReminderDatabaseHelper(context: Context?) :
     fun deleteData(movieId: Int) {
         val db = this.writableDatabase
         db.delete(TABLE_EPISODE_REMINDERS, "$COLUMN_MOVIE_ID=$movieId", null)
-        db.close()
     }
 
     fun getShowNameById(tvShowId: Int): String? {

@@ -61,7 +61,7 @@ class EpisodeTraktAdapter(
     private val listener: EpisodeClickListener
 ) : RecyclerView.Adapter<EpisodeTraktAdapter.EpisodeViewHolder>() {
     private var mediaObject: JSONObject? = null
-    private var episodeTraktId: Int = -1
+    private val episodeTraktIds = mutableMapOf<Int, Int>()
 
     interface EpisodeClickListener {
         fun onEpisodeClick(tvShowId: Int, traktId: Int, seasonNumber: Int, episodeNumber: Int, episodeTraktId: Int, title: String)
@@ -93,19 +93,25 @@ class EpisodeTraktAdapter(
             CoroutineScope(Dispatchers.Main).launch {
                 val episodeData = fetchEpisodeData(showData.optInt("trakt_id", -1), seasonNumber, episodeNumber, traktAccessToken)
                 val episodeObject = if (episodeData != null) {
+                    val idsObj = episodeData.optJSONObject("ids") ?: JSONObject()
                     createTraktEpisodeObject(
                         episodeSeason = seasonNumber,
                         episodeNumber = episodeNumber,
-                        episodeTitle = episodeData.getString("title"),
-                        episodeTmdbId = episodeData.getJSONObject("ids").getInt("tmdb"),
-                        episodeTraktId = episodeData.getJSONObject("ids").getInt("trakt"),
-                        episodeTvdbId = episodeData.getJSONObject("ids").getInt("tvdb"),
-                        episodeImdbId = episodeData.getJSONObject("ids").getString("imdb")
+                        episodeTitle = if (episodeData.isNull("title")) "" else episodeData.optString("title", ""),
+                        episodeTmdbId = idsObj.optInt("tmdb", 0),
+                        episodeTraktId = idsObj.optInt("trakt", -1),
+                        episodeTvdbId = idsObj.optInt("tvdb", 0),
+                        episodeImdbId = if (idsObj.isNull("imdb")) "" else idsObj.optString("imdb", "")
                     )
                 } else {
                     null
                 }
-                episodeTraktId = episodeData?.getJSONObject("ids")?.getInt("trakt")?: -1
+                if (episodeData != null) {
+                    val fetchedTraktId = episodeData.optJSONObject("ids")?.optInt("trakt", -1) ?: -1
+                    if (fetchedTraktId > 0) {
+                        episodeTraktIds[episodeNumber] = fetchedTraktId
+                    }
+                }
                 mediaObject = episodeObject
                 val endpoint = if (isWatched) "sync/history/remove" else "sync/history"
                 traktSync(endpoint, holder, episodeNumber, currentDateTime)
@@ -113,7 +119,7 @@ class EpisodeTraktAdapter(
         }
 
         holder.itemView.setOnClickListener {
-            listener.onEpisodeClick(tvShowId, showData.optInt("trakt_id", -1), seasonNumber, episodeNumber, episodeTraktId, showData.optString("show_title", "NULL"))
+            listener.onEpisodeClick(tvShowId, showData.optInt("trakt_id", -1), seasonNumber, episodeNumber, episodeTraktIds[episodeNumber] ?: -1, showData.optString("show_title", "NULL"))
         }
     }
 
@@ -132,20 +138,22 @@ class EpisodeTraktAdapter(
                 .build()
 
             try {
-                val response = client.newCall(request).execute()
-                val responseBody = response.body?.string()
-                if (!response.isSuccessful || responseBody.isNullOrEmpty()) {
-                    null
-                } else {
-                    val jsonResponse = JSONObject(responseBody)
-                    JSONObject().apply {
-                        put("season", jsonResponse.getInt("season"))
-                        put("number", jsonResponse.getInt("number"))
-                        put("title", jsonResponse.getString("title"))
-                        put("ids", jsonResponse.getJSONObject("ids"))
-                        put("traktid", jsonResponse.getJSONObject("ids").getInt("trakt"))
-                        put("tvdbid", jsonResponse.getJSONObject("ids").getInt("tvdb"))
-                        put("imdbid", jsonResponse.getJSONObject("ids").getString("imdb"))
+                client.newCall(request).execute().use { response ->
+                    val responseBody = response.body?.string()
+                    if (!response.isSuccessful || responseBody.isNullOrEmpty()) {
+                        null
+                    } else {
+                        val jsonResponse = JSONObject(responseBody)
+                        val ids = jsonResponse.optJSONObject("ids") ?: JSONObject()
+                        JSONObject().apply {
+                            put("season", jsonResponse.optInt("season", seasonNumber))
+                            put("number", jsonResponse.optInt("number", episodeNumber))
+                            put("title", if (jsonResponse.isNull("title")) "" else jsonResponse.optString("title", ""))
+                            put("ids", ids)
+                            put("traktid", ids.optInt("trakt", -1))
+                            put("tvdbid", ids.optInt("tvdb", 0))
+                            put("imdbid", if (ids.isNull("imdb")) "" else ids.optString("imdb", ""))
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -195,39 +203,52 @@ class EpisodeTraktAdapter(
             }
 
             override fun onResponse(call: Call, response: Response) {
-                Handler(Looper.getMainLooper()).post {
-                    val message = if (response.isSuccessful) {
-                        val dbHelper = TraktDatabaseHelper(context)
-                        val db = dbHelper.writableDatabase
-                        val traktId = showData.optInt("trakt_id", -1)
-                        val tmdbId = showData.optInt("id", -1)
+                response.use {
+                    if (it.isSuccessful) {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            TraktDatabaseHelper(context).use { dbHelper ->
+                                val traktId = showData.optInt("trakt_id", -1)
+                                val tmdbId = showData.optInt("id", -1)
 
-                        if (endpoint == "sync/history") {
-                            val values = ContentValues().apply {
-                                put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, traktId)
-                                put(TraktDatabaseHelper.COL_SHOW_TMDB_ID, showData.optInt("id", -1))
-                                put(TraktDatabaseHelper.COL_SEASON_NUMBER, seasonNumber)
-                                put(TraktDatabaseHelper.COL_EPISODE_NUMBER, episodeNumber)
-                                put(TraktDatabaseHelper.COL_LAST_WATCHED_AT, currentTime)
+                                if (endpoint == "sync/history") {
+                                    val values = ContentValues().apply {
+                                        put(TraktDatabaseHelper.COL_SHOW_TRAKT_ID, traktId)
+                                        put(TraktDatabaseHelper.COL_SHOW_TMDB_ID, showData.optInt("id", -1))
+                                        put(TraktDatabaseHelper.COL_SEASON_NUMBER, seasonNumber)
+                                        put(TraktDatabaseHelper.COL_EPISODE_NUMBER, episodeNumber)
+                                        put(TraktDatabaseHelper.COL_LAST_WATCHED_AT, currentTime)
+                                    }
+                                    dbHelper.insertSeasonEpisodeWatchedData(values)
+                                    dbHelper.addEpisodeToHistory(showData.optString("show_title", "NULL"), traktId, showData.optInt("id", -1), "episode", seasonNumber, episodeNumber, currentTime)
+                                } else if (endpoint == "sync/history/remove") {
+                                    dbHelper.removeEpisodeFromWatched(tmdbId, seasonNumber, episodeNumber)
+                                    dbHelper.removeEpisodeFromHistory(tmdbId, seasonNumber, episodeNumber)
+                                }
                             }
-                            dbHelper.insertSeasonEpisodeWatchedData(values)
-                            dbHelper.addEpisodeToHistory(showData.optString("show_title", "NULL"), traktId, showData.optInt("id", -1), "episode", seasonNumber, episodeNumber, currentTime)
-                            watchedEpisodes.add(episodeNumber)
-                            holder.episodeStatusButton.setImageResource(R.drawable.ic_done_2)
-                        } else if (endpoint == "sync/history/remove") {
-                            dbHelper.removeEpisodeFromWatched(tmdbId, seasonNumber, episodeNumber)
-                            dbHelper.removeEpisodeFromHistory(tmdbId, seasonNumber, episodeNumber)
-                            watchedEpisodes.remove(episodeNumber)
-                            holder.episodeStatusButton.setImageResource(R.drawable.ic_close)
-                        }
-                        listener.onEpisodeWatchedStatusChanged(showData.optInt("id"), seasonNumber, episodeNumber, isWatched)
 
-                        db.close()
-                        context.getString(R.string.success)
+                            withContext(Dispatchers.Main) {
+                                val newIsWatched = endpoint == "sync/history"
+                                if (newIsWatched) {
+                                    watchedEpisodes.add(episodeNumber)
+                                } else if (endpoint == "sync/history/remove") {
+                                    watchedEpisodes.remove(episodeNumber)
+                                }
+                                val pos = holder.bindingAdapterPosition
+                                if (pos != RecyclerView.NO_POSITION && episodes.getOrNull(pos) == episodeNumber) {
+                                    holder.episodeStatusButton.setImageResource(
+                                        if (newIsWatched) R.drawable.ic_done_2 else R.drawable.ic_close
+                                    )
+                                }
+                                listener.onEpisodeWatchedStatusChanged(showData.optInt("id"), seasonNumber, episodeNumber, newIsWatched)
+                                Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     } else {
-                        response.message
+                        val msg = it.message
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }
             }
         })

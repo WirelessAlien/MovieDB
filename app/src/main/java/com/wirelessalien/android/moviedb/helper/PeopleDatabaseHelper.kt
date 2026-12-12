@@ -72,13 +72,11 @@ class PeopleDatabaseHelper(context: Context?) :
     fun deleteAll() {
         val db = this.writableDatabase
         db.execSQL(DELETE_ALL)
-        db.close()
     }
 
     fun deleteById(id: Int) {
         val db = this.writableDatabase
         db.execSQL(DELETE_BY_ID, arrayOf(id.toString()))
-        db.close()
     }
 
     fun personExists(actorId: Int): Boolean {
@@ -110,33 +108,30 @@ class PeopleDatabaseHelper(context: Context?) :
             put(COLUMN_HOMEPAGE, homepage)
         }
         db.insertWithOnConflict(TABLE_NAME, null, values, SQLiteDatabase.CONFLICT_REPLACE)
-        db.close()
     }
 
     private suspend fun getJSONExportString(database: SQLiteDatabase): String = withContext(Dispatchers.IO) {
-        val cursor = database.rawQuery(SELECT_ALL, null)
-        val stringBuilder = StringBuilder()
-        stringBuilder.append("[")
-        if (cursor.moveToFirst()) {
-            do {
-                stringBuilder.append("{")
-                stringBuilder.append("\"$COLUMN_ID\": ${cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_ID))},")
-                stringBuilder.append("\"$COLUMN_NAME\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_NAME))}\",")
-                stringBuilder.append("\"$COLUMN_BIRTHDAY\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_BIRTHDAY))}\",")
-                stringBuilder.append("\"$COLUMN_DEATHDAY\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_DEATHDAY))}\",")
-                stringBuilder.append("\"$COLUMN_BIOGRAPHY\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_BIOGRAPHY))}\",")
-                stringBuilder.append("\"$COLUMN_PLACE_OF_BIRTH\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PLACE_OF_BIRTH))}\",")
-                stringBuilder.append("\"$COLUMN_POPULARITY\": ${cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_POPULARITY))},")
-                stringBuilder.append("\"$COLUMN_PROFILE_PATH\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PROFILE_PATH))}\",")
-                stringBuilder.append("\"$COLUMN_IMDB_ID\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_IMDB_ID))}\",")
-                stringBuilder.append("\"$COLUMN_HOMEPAGE\": \"${cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_HOMEPAGE))}\"")
-                stringBuilder.append("},")
-            } while (cursor.moveToNext())
+        val jsonArray = org.json.JSONArray()
+        database.rawQuery(SELECT_ALL, null).use { cursor ->
+            if (cursor.moveToFirst()) {
+                do {
+                    val obj = org.json.JSONObject().apply {
+                        put(COLUMN_ID, cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_ID)))
+                        put(COLUMN_NAME, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_NAME)) ?: "")
+                        put(COLUMN_BIRTHDAY, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_BIRTHDAY)) ?: "")
+                        put(COLUMN_DEATHDAY, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_DEATHDAY)) ?: "")
+                        put(COLUMN_BIOGRAPHY, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_BIOGRAPHY)) ?: "")
+                        put(COLUMN_PLACE_OF_BIRTH, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PLACE_OF_BIRTH)) ?: "")
+                        put(COLUMN_POPULARITY, cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_POPULARITY)))
+                        put(COLUMN_PROFILE_PATH, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_PROFILE_PATH)) ?: "")
+                        put(COLUMN_IMDB_ID, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_IMDB_ID)) ?: "")
+                        put(COLUMN_HOMEPAGE, cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_HOMEPAGE)) ?: "")
+                    }
+                    jsonArray.put(obj)
+                } while (cursor.moveToNext())
+            }
         }
-        cursor.close()
-        stringBuilder.deleteCharAt(stringBuilder.length - 1)
-        stringBuilder.append("]")
-        stringBuilder.toString()
+        jsonArray.toString()
     }
 
     private suspend fun getCSVExportString(database: SQLiteDatabase): String = withContext(Dispatchers.IO) {
@@ -224,19 +219,16 @@ class PeopleDatabaseHelper(context: Context?) :
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, context.resources.getString(R.string.database_not_found), Toast.LENGTH_SHORT).show()
                             }
+                            return@launch
                         }
 
                         val newFile = documentFile?.createFile("application/octet-stream", exportDBPath)
                         val outputStream = context.contentResolver.openOutputStream(newFile!!.uri)
-                        val fileChannel = FileInputStream(currentDb).channel
-                        val buffer = ByteBuffer.allocate(fileChannel.size().toInt())
-                        fileChannel.read(buffer)
-                        buffer.flip()
-                        val byteArray = ByteArray(buffer.remaining())
-                        buffer[byteArray]
-                        outputStream?.use {
-                            it.write(byteArray)
-                            it.flush()
+                        FileInputStream(currentDb).use { fis ->
+                            outputStream?.use { fos ->
+                                fis.copyTo(fos)
+                                fos.flush()
+                            }
                         }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + exportDBPath, Toast.LENGTH_SHORT).show()
@@ -310,19 +302,16 @@ class PeopleDatabaseHelper(context: Context?) :
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, context.resources.getString(R.string.database_not_found), Toast.LENGTH_SHORT).show()
                             }
+                            return@launch
                         }
 
                         val exportDB = File(exportDirectory, exportDBPath)
-                        val bufferedOutputStream = BufferedOutputStream(FileOutputStream(exportDB))
-                        val fileChannel = FileInputStream(currentDb).channel
-                        val buffer = ByteBuffer.allocate(fileChannel.size().toInt())
-                        fileChannel.read(buffer)
-                        buffer.flip()
-                        val byteArray = ByteArray(buffer.remaining())
-                        buffer[byteArray]
-                        bufferedOutputStream.write(byteArray)
-                        bufferedOutputStream.flush()
-                        bufferedOutputStream.close()
+                        FileInputStream(currentDb).use { fis ->
+                            BufferedOutputStream(FileOutputStream(exportDB)).use { bufferedOutputStream ->
+                                fis.copyTo(bufferedOutputStream)
+                                bufferedOutputStream.flush()
+                            }
+                        }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, context.resources.getString(R.string.write_to_external_storage_as) + exportDBPath, Toast.LENGTH_SHORT).show()
                         }
