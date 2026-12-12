@@ -313,7 +313,13 @@ class SeasonDetailsFragment : Fragment() {
 
                     R.id.action_watched_simkl -> {
                         val adapter = binding.episodeRecyclerView.adapter as EpisodeAdapter?
-                        if (adapter != null && !simklAccessToken.isNullOrEmpty()) {
+                        if (adapter != null) {
+                            val token = simklAccessToken
+                            val ctx = context
+                            if (token.isNullOrEmpty() || ctx == null) {
+                                Toast.makeText(context, R.string.simkl_login_required_1, Toast.LENGTH_SHORT).show()
+                                return true
+                            }
                             val episodes = adapter.episodes
                             val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ENGLISH)
                             sdf.timeZone = TimeZone.getTimeZone("UTC")

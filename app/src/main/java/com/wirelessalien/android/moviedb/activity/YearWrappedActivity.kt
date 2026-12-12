@@ -442,6 +442,18 @@ class YearWrappedActivity : AppCompatActivity() {
                 }
                 ivNameEditIcon?.visibility = View.GONE
                 ivProfileEditBadge?.visibility = View.GONE
+
+                if (contentContainer.width > 0) {
+                    val widthSpec = View.MeasureSpec.makeMeasureSpec(contentContainer.width, View.MeasureSpec.EXACTLY)
+                    val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                    contentContainer.measure(widthSpec, heightSpec)
+                    contentContainer.layout(
+                        contentContainer.left,
+                        contentContainer.top,
+                        contentContainer.left + contentContainer.measuredWidth,
+                        contentContainer.top + contentContainer.measuredHeight
+                    )
+                }
             }
 
             val titleWidth = slideTitle.width
@@ -546,6 +558,7 @@ class YearWrappedActivity : AppCompatActivity() {
                 etDisplayName?.visibility = savedNameVisibility
                 ivNameEditIcon?.visibility = savedNameEditVisibility
                 ivProfileEditBadge?.visibility = savedBadgeVisibility
+                contentContainer.requestLayout()
             }
         }
     }

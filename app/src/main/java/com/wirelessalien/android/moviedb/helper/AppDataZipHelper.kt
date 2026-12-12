@@ -256,6 +256,13 @@ object AppDataZipHelper {
                         !(topDir == "databases" && fileName.startsWith("androidx.work.workdb")) &&
                         !(topDir == "databases" && SQLITE_AUX_SUFFIXES.any { fileName.endsWith(it) })
                     ) {
+                        val isSharedPrefXml = topDir == "shared_prefs" && fileName.endsWith(".xml", ignoreCase = true)
+                        if (isSharedPrefXml) {
+                            // Preload existing SharedPreferences into memory before overwriting the XML on disk
+                            // so sensitivePrefKeys not included in the backup remain preserved.
+                            val prefName = fileName.substring(0, fileName.length - 4)
+                            context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
+                        }
                         targetFile.parentFile?.mkdirs()
                         FileOutputStream(targetFile).use { fos ->
                             zipIn.copyTo(fos)
@@ -264,7 +271,7 @@ object AppDataZipHelper {
                             File("${targetFile.absolutePath}-wal").delete()
                             File("${targetFile.absolutePath}-shm").delete()
                             File("${targetFile.absolutePath}-journal").delete()
-                        } else if (topDir == "shared_prefs" && fileName.endsWith(".xml", ignoreCase = true)) {
+                        } else if (isSharedPrefXml) {
                             reloadSharedPreferencesFromXml(context, targetFile)
                         }
                     }
@@ -276,7 +283,11 @@ object AppDataZipHelper {
     }
 
     private fun reloadSharedPreferencesFromXml(context: Context, xmlFile: File) {
-        val prefName = xmlFile.name.removeSuffix(".xml")
+        val prefName = if (xmlFile.name.endsWith(".xml", ignoreCase = true)) {
+            xmlFile.name.substring(0, xmlFile.name.length - 4)
+        } else {
+            xmlFile.name
+        }
         try {
             val docBuilder = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
             val doc = FileInputStream(xmlFile).use { fis -> docBuilder.parse(fis) }

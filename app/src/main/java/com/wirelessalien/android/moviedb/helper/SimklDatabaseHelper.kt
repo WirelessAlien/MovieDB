@@ -408,6 +408,25 @@ class SimklDatabaseHelper(context: Context) :
         }
     }
 
+    fun clearItemStatusAndHistory(tmdbId: Int, isMovie: Boolean? = null) {
+        val db = writableDatabase
+        val selection = if (isMovie != null) {
+            "$COL_TMDB = ? AND ${typeSelectionCondition(isMovie)}"
+        } else {
+            "$COL_TMDB = ?"
+        }
+        val args = arrayOf(tmdbId.toString())
+        val clearValues = ContentValues().apply {
+            putNull(COL_STATUS)
+            putNull(COL_LAST_WATCHED_AT)
+        }
+        db.update(TABLE_ITEMS, clearValues, "$selection AND $COL_USER_RATING > 0", args)
+        db.delete(TABLE_ITEMS, "$selection AND ($COL_USER_RATING IS NULL OR $COL_USER_RATING <= 0)", args)
+        if (isMovie != true) {
+            db.delete(TABLE_SEASON_EPISODE_WATCHED, "$COL_SHOW_TMDB_ID = ?", args)
+        }
+    }
+
     fun upsertItemRating(
         tmdbId: Int,
         type: String,

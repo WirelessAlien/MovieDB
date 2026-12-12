@@ -1108,9 +1108,10 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         }
 
-        val simklDb = SimklDatabaseHelper(context)
-        simklStatus = simklDb.getItemStatus(movieId, isMovie)
-        simklRating = simklDb.getItemRating(movieId, isMovie)
+        SimklDatabaseHelper(context).use { simklDb ->
+            simklStatus = simklDb.getItemStatus(movieId, isMovie)
+            simklRating = simklDb.getItemRating(movieId, isMovie)
+        }
         updateSimklButtonsUI()
 
         binding.btnSimklStatus.setOnClickListener {
@@ -1596,20 +1597,38 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     return
                 }
                 simklSync.post("sync/history/remove", removeHistoryPayload, object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {}
-                    override fun onResponse(call: Call, histResponse: Response) { histResponse.close() }
-                })
-                lifecycleScope.launch(Dispatchers.IO) {
-                    SimklDatabaseHelper(context).use { simklDb ->
-                        simklDb.removeItem(movieId, isMovie)
+                    override fun onFailure(call: Call, e: IOException) {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@DetailActivity,
+                                getString(R.string.failed_to_sync, "sync/history/remove"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
-                }
-                runOnUiThread {
-                    simklStatus = null
-                    simklRating = 0
-                    updateSimklButtonsUI()
-                    Toast.makeText(this@DetailActivity, getString(R.string.success), Toast.LENGTH_SHORT).show()
-                }
+
+                    override fun onResponse(call: Call, histResponse: Response) {
+                        val histSuccess = histResponse.isSuccessful
+                        val histMsg = histResponse.message
+                        histResponse.close()
+                        if (!histSuccess) {
+                            runOnUiThread {
+                                Toast.makeText(this@DetailActivity, histMsg, Toast.LENGTH_SHORT).show()
+                            }
+                            return
+                        }
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                simklDb.clearItemStatusAndHistory(movieId, isMovie)
+                            }
+                        }
+                        runOnUiThread {
+                            simklStatus = null
+                            updateSimklButtonsUI()
+                            Toast.makeText(this@DetailActivity, getString(R.string.success), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                })
             }
         })
     }
@@ -1716,7 +1735,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         lifecycleScope.launch {
             val lastWatchedStr = withContext(Dispatchers.IO) {
-                SimklDatabaseHelper(context).getLastWatched(movieId, isMovie)
+                SimklDatabaseHelper(context).use { it.getLastWatched(movieId, isMovie) }
             }
             dialogViewBinding.progressIndicator.visibility = View.GONE
             if (!lastWatchedStr.isNullOrEmpty()) {
@@ -1807,7 +1826,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
         progressIndicator.visibility = View.VISIBLE
         lifecycleScope.launch(Dispatchers.IO) {
-            val currentRating = SimklDatabaseHelper(context).getItemRating(movieId, isMovie)
+            val currentRating = SimklDatabaseHelper(context).use { it.getItemRating(movieId, isMovie) }
             withContext(Dispatchers.Main) {
                 progressIndicator.visibility = View.GONE
                 ratingSlider.value = currentRating.coerceIn(0, 10).toFloat()
@@ -1865,8 +1884,9 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     if (isSuccess) {
                         val type = if (isMovie) "movie" else "show"
                         lifecycleScope.launch(Dispatchers.IO) {
-                            val simklDb = SimklDatabaseHelper(context)
-                            simklDb.upsertItemRating(movieId, type, title, rating, ratedAt)
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                simklDb.upsertItemRating(movieId, type, title, rating, ratedAt)
+                            }
                             addItemtoTmdb()
                         }
                     }
@@ -1908,8 +1928,9 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     response.close()
                     if (isSuccess) {
                         lifecycleScope.launch(Dispatchers.IO) {
-                            val simklDb = SimklDatabaseHelper(context)
-                            simklDb.removeItemRating(movieId, isMovie)
+                            SimklDatabaseHelper(context).use { simklDb ->
+                                simklDb.removeItemRating(movieId, isMovie)
+                            }
                         }
                     }
                     runOnUiThread {

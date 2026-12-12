@@ -390,12 +390,14 @@ class AccountDataFragmentTkt : BaseFragment() {
         val token = accessToken ?: return
         val getTraktSyncData = GetTraktSyncData(requireContext(), token, clientId)
         getTraktSyncData.fetchCurrentlyWatching { response ->
-            if (!isAdded || view == null) return@fetchCurrentlyWatching
-            if (response.isNotEmpty()) {
-                updateCurrentlyWatchingUI(response)
-                binding.currentlyWatchingContainer.visibility = View.VISIBLE
-            } else {
-                binding.currentlyWatchingContainer.visibility = View.GONE
+            activity?.runOnUiThread {
+                if (!isAdded || view == null) return@runOnUiThread
+                if (response.isNotEmpty()) {
+                    updateCurrentlyWatchingUI(response)
+                    binding.currentlyWatchingContainer.visibility = View.VISIBLE
+                } else {
+                    binding.currentlyWatchingContainer.visibility = View.GONE
+                }
             }
         }
     }

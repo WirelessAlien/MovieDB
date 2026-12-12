@@ -922,7 +922,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         }
         if (oldVersion < 14) {
             // Add the movie_review column to the old table if it doesn't exist
-            if (isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
+            if (!isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
                 val ADD_MOVIE_REVIEW_COLUMN =
                     "ALTER TABLE $TABLE_MOVIES ADD COLUMN $COLUMN_MOVIE_REVIEW TEXT;"
                 database.execSQL(ADD_MOVIE_REVIEW_COLUMN)
@@ -1000,12 +1000,12 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
             database.execSQL(RENAME_TABLE)
         }
         if (oldVersion < 15) {
-            if (isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
+            if (!isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
                 val ALTER_MOVIES_TABLE =
                     "ALTER TABLE $TABLE_MOVIES ADD COLUMN $COLUMN_MOVIE_REVIEW TEXT;"
                 database.execSQL(ALTER_MOVIES_TABLE)
             }
-            if (isColumnExists(database, TABLE_EPISODES, COLUMN_EPISODE_REVIEW)) {
+            if (!isColumnExists(database, TABLE_EPISODES, COLUMN_EPISODE_REVIEW)) {
                 val ALTER_EPISODES_TABLE =
                     "ALTER TABLE $TABLE_EPISODES ADD COLUMN $COLUMN_EPISODE_REVIEW TEXT;"
                 database.execSQL(ALTER_EPISODES_TABLE)
