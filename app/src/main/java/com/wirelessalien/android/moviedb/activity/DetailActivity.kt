@@ -780,7 +780,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 val tmdbId = movieId
                 val metacriticRating = binding.metacriticRatingChip.text.toString().replace(getString(R.string.metacritic, ""), "").trim()
                 val rottenTomatoRating = binding.rottenTomatoesRatingChip.text.toString().replace(getString(R.string.r_tomatoes, ""), "").trim()
-                val imdbRating = binding.imdbRatingChip.text.toString().replace("IMDb ", "").trim()
+                val imdbRating = binding.imdbRatingChip.text.toString().replace(getString(R.string.imdb, ""), "").trim()
                 val tmdbRating = binding.rating.text.toString().trim()
                 val tmdbLink = "https://www.themoviedb.org/$typeCheck/$tmdbId"
 
@@ -820,14 +820,20 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 sb.append("*TMDB Link:*\n$tmdbLink\n\n")
 
                 val tapToReveal = getString(R.string.tap_to_reveal)
+                val notAvailable = "N/A"
+                val isShareableRating: (String) -> Boolean = {
+                    it.isNotBlank() &&
+                        !it.equals(tapToReveal, ignoreCase = true) &&
+                        !it.equals(notAvailable, ignoreCase = true)
+                }
                 val hasRealRatings = listOf(tmdbRating, imdbRating, metacriticRating, rottenTomatoRating)
-                    .any { it.isNotBlank() && !it.equals(tapToReveal, ignoreCase = true) }
+                    .any(isShareableRating)
                 if (hasRealRatings) {
                     sb.append("*Ratings:*\n")
-                    if (tmdbRating.isNotBlank() && !tmdbRating.equals(tapToReveal, ignoreCase = true)) sb.append("• TMDB: $tmdbRating\n")
-                    if (imdbRating.isNotBlank() && !imdbRating.equals(tapToReveal, ignoreCase = true)) sb.append("• IMDb: $imdbRating\n")
-                    if (metacriticRating.isNotBlank() && !metacriticRating.equals(tapToReveal, ignoreCase = true)) sb.append("• Metacritic: $metacriticRating\n")
-                    if (rottenTomatoRating.isNotBlank() && !rottenTomatoRating.equals(tapToReveal, ignoreCase = true)) sb.append("• Rotten Tomatoes: $rottenTomatoRating\n")
+                    if (isShareableRating(tmdbRating)) sb.append("• TMDB: $tmdbRating\n")
+                    if (isShareableRating(imdbRating)) sb.append("• IMDb: $imdbRating\n")
+                    if (isShareableRating(metacriticRating)) sb.append("• Metacritic: $metacriticRating\n")
+                    if (isShareableRating(rottenTomatoRating)) sb.append("• Rotten Tomatoes: $rottenTomatoRating\n")
                     sb.append("\n")
                 }
 
@@ -5614,7 +5620,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
     private fun parseRatings(response: JSONObject): Map<String, String> {
         val ratings = mutableMapOf<String, String>()
-        val ratingsArray = response.getJSONArray("Ratings")
+        val ratingsArray = response.optJSONArray("Ratings") ?: return ratings
 
         for (i in 0 until ratingsArray.length()) {
             val rating = ratingsArray.getJSONObject(i)
@@ -5631,9 +5637,9 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
     private fun displayRatings(ratings: Map<String, String>) {
         val numberFormat = NumberFormat.getNumberInstance(Locale.getDefault())
 
-        val imdbRating = formatImdbRating(ratings["IMDb"], numberFormat)
-        val rottenTomatoesRating = formatRottenTomatoesRating(ratings["Rotten Tomatoes"], numberFormat)
-        val metacriticRating = formatMetacriticRating(ratings["Metacritic"], numberFormat)
+        val imdbRating = formatImdbRating(ratings["IMDb"], numberFormat) ?: "N/A"
+        val rottenTomatoesRating = formatRottenTomatoesRating(ratings["Rotten Tomatoes"], numberFormat) ?: "N/A"
+        val metacriticRating = formatMetacriticRating(ratings["Metacritic"], numberFormat) ?: "N/A"
 
         if (hideFetchedRatings) {
             binding.imdbRatingChip.text = getString(R.string.tap_to_reveal)
@@ -5660,30 +5666,33 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         }
     }
 
-    private fun formatImdbRating(raw: String?, numberFormat: NumberFormat): String {
+    private fun formatImdbRating(raw: String?, numberFormat: NumberFormat): String? {
+        if (raw.isNullOrBlank() || raw.equals("N/A", ignoreCase = true)) return null
         return try {
-            val value = raw?.substringBefore("/")?.toFloatOrNull() ?: 0f
+            val value = raw.substringBefore("/").toFloatOrNull() ?: return null
             "${numberFormat.format(value)}/${numberFormat.format(10)}"
         } catch (e: Exception) {
-            "${numberFormat.format(0)}/${numberFormat.format(10)}"
+            null
         }
     }
 
-    private fun formatRottenTomatoesRating(raw: String?, numberFormat: NumberFormat): String {
+    private fun formatRottenTomatoesRating(raw: String?, numberFormat: NumberFormat): String? {
+        if (raw.isNullOrBlank() || raw.equals("N/A", ignoreCase = true)) return null
         return try {
-            val value = raw?.substringBefore("%")?.toIntOrNull() ?: 0
+            val value = raw.substringBefore("%").toIntOrNull() ?: return null
             "${numberFormat.format(value)}%"
         } catch (e: Exception) {
-            "${numberFormat.format(0)}%"
+            null
         }
     }
 
-    private fun formatMetacriticRating(raw: String?, numberFormat: NumberFormat): String {
+    private fun formatMetacriticRating(raw: String?, numberFormat: NumberFormat): String? {
+        if (raw.isNullOrBlank() || raw.equals("N/A", ignoreCase = true)) return null
         return try {
-            val value = raw?.substringBefore("/")?.toIntOrNull() ?: 0
+            val value = raw.substringBefore("/").toIntOrNull() ?: return null
             "${numberFormat.format(value)}/${numberFormat.format(100)}"
         } catch (e: Exception) {
-            "${numberFormat.format(0)}/${numberFormat.format(100)}"
+            null
         }
     }
 
