@@ -33,6 +33,7 @@ import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcelable
 import android.util.Log
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -148,7 +149,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
     private val client = com.wirelessalien.android.moviedb.NetworkClient.client
     private lateinit var mDatabaseHelper: MovieDatabaseHelper
     private lateinit var epDbHelper: EpisodeReminderDatabaseHelper
-    private var mScrollPosition: Int? = null
+    private var mLayoutManagerState: Parcelable? = null
     private var tmdbApiKey: String? = null
     private var accessToken: String? = null
     private var clientId: String? = null
@@ -177,6 +178,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         ) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
                 usedFilter = true
+                mLayoutManagerState = null
                 filterAdapter()
                 updateShowViewAdapter()
             }
@@ -748,10 +750,11 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
             // The database is updated, load the changes into the array list.
             updateShowViewAdapter()
             mDatabaseUpdate = false
-        }
-
-        if (preferences.getBoolean(PERSISTENT_FILTERING_PREFERENCE, false)) {
+        } else if (preferences.getBoolean(PERSISTENT_FILTERING_PREFERENCE, false)) {
             filterAdapter()
+            restoreScrollState()
+        } else {
+            restoreScrollState()
         }
 
         if (preferences.getBoolean("key_show_continue_watching", true)) {
@@ -806,8 +809,19 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
     }
 
     override fun onPause() {
-        mScrollPosition = mShowLinearLayoutManager.findFirstVisibleItemPosition()
+        mShowView.layoutManager?.let {
+            mLayoutManagerState = it.onSaveInstanceState()
+        }
         super.onPause()
+    }
+
+    private fun restoreScrollState() {
+        val state = mLayoutManagerState ?: return
+        mShowView.post {
+            if (isAdded) {
+                mShowView.layoutManager?.onRestoreInstanceState(state)
+            }
+        }
     }
 
     private suspend fun getTotalItem(category: Int): Int = withContext(Dispatchers.IO) {
@@ -1567,11 +1581,12 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 mShowAdapter.updateData(mShowArrayList)
 
                 if (!mSearchView) {
-                    mShowView.adapter = mShowAdapter
+                    if (mShowView.adapter !== mShowAdapter) {
+                        mShowView.adapter = mShowAdapter
+                    }
                     if (usedFilter || preferences.getBoolean(PERSISTENT_FILTERING_PREFERENCE, false)) {
                         filterAdapter()
                     }
-                    mScrollPosition?.let { mShowView.scrollToPosition(it) }
                 }
             }
             R.id.chipUpcoming -> {
@@ -1646,6 +1661,9 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 mShowAdapter.updateData(planToWatchShows)
             }
         }
+        if (!mSearchView) {
+            restoreScrollState()
+        }
     }
 
     private fun getSortDate(show: JSONObject): Date? {
@@ -1694,7 +1712,9 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                 mShowAdapter.updateData(mShowArrayList)
 
                 if (!mSearchView) {
-                    mShowView.adapter = mShowAdapter
+                    if (mShowView.adapter !== mShowAdapter) {
+                        mShowView.adapter = mShowAdapter
+                    }
                     if (usedFilter || preferences.getBoolean(PERSISTENT_FILTERING_PREFERENCE, false)) {
                         filterAdapter()
                     }
@@ -2078,7 +2098,9 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         } else {
             mShowAdapter.updateData(mShowArrayList)
         }
-        mShowView.adapter = mShowAdapter
+        if (mShowView.adapter !== mShowAdapter) {
+            mShowView.adapter = mShowAdapter
+        }
     }
 
     private fun getDateFromString(dateString: String): Date? {
