@@ -1653,7 +1653,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         return try {
             if (isMovie) {
                 val dateStr = show.optString(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE)
-                if (dateStr.isNotEmpty()) simpleDateFormat.parse(dateStr) else null
+                parseSortableDate(dateStr)
             } else {
                 var maxDate: Date? = null
                 val seasons = show.optJSONObject(SEASONS)
@@ -1665,7 +1665,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                                 val episode = episodes.getJSONObject(i)
                                 val dateStr = episode.optString(EPISODE_WATCH_DATE)
                                 if (dateStr.isNotEmpty()) {
-                                    val date = simpleDateFormat.parse(dateStr)
+                                    val date = parseSortableDate(dateStr)
                                     if (maxDate == null || date?.after(maxDate) == true) {
                                         maxDate = date
                                     }
@@ -1992,34 +1992,15 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                     obj.optString(ShowBaseAdapter.KEY_TITLE)
                 }
 
-                "start_date_order", "finish_date_order" -> java.util.Comparator { o1, o2 ->
+                "start_date_order", "finish_date_order" -> {
                     val dateField = if (it == "start_date_order") {
                         MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE
                     } else {
                         MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE
                     }
-                    val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
-                    val legacyDateFormat = SimpleDateFormat("dd-MM-yyyy", Locale.US).apply { isLenient = false }
-                    fun parseDate(obj: JSONObject): Date {
-                        val dateString = obj.optString(dateField)
-                        return if (dateString.isNotEmpty()) {
-                            try {
-                                isoDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
-                            } catch (e: ParseException) {
-                                try {
-                                    legacyDateFormat.parse(dateString) ?: Date(Long.MIN_VALUE)
-                                } catch (e2: ParseException) {
-                                    Date(Long.MIN_VALUE)
-                                }
-                            }
-                        } else {
-                            Date(Long.MIN_VALUE)
-                        }
+                    compareByDescending { obj ->
+                        parseSortableDate(obj.optString(dateField)) ?: Date(Long.MIN_VALUE)
                     }
-
-                    val date1 = parseDate(o1)
-                    val date2 = parseDate(o2)
-                    date2.compareTo(date1) // Descending order
                 }
 
                 "watch_category" -> categoryComparator
@@ -2557,6 +2538,44 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
 
         fun databaseUpdate() {
             mDatabaseUpdate = true
+        }
+
+        private val isoYearOnlyRegex = Regex("^\\d{4}-00-00$")
+        private val isoYearMonthRegex = Regex("^\\d{4}-\\d{2}-00$")
+        private val legacyYearOnlyRegex = Regex("^00-00-\\d{4}$")
+        private val legacyMonthYearRegex = Regex("^00-\\d{2}-\\d{4}$")
+
+        private val isoDateFormatLocal = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat =
+                SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        }
+
+        private val legacyDateFormatLocal = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat =
+                SimpleDateFormat("dd-MM-yyyy", Locale.US).apply { isLenient = false }
+        }
+
+        internal fun parseSortableDate(dateString: String?): Date? {
+            if (dateString.isNullOrBlank()) return null
+            val trimmed = dateString.trim()
+            val normalized = when {
+                isoYearOnlyRegex.matches(trimmed) -> "${trimmed.substring(0, 4)}-01-01"
+                isoYearMonthRegex.matches(trimmed) -> "${trimmed.substring(0, 7)}-01"
+                legacyYearOnlyRegex.matches(trimmed) -> "${trimmed.substring(6, 10)}-01-01"
+                legacyMonthYearRegex.matches(trimmed) ->
+                    "${trimmed.substring(6, 10)}-${trimmed.substring(3, 5)}-01"
+                else -> trimmed
+            }
+
+            return try {
+                isoDateFormatLocal.get()?.parse(normalized)
+            } catch (e: ParseException) {
+                try {
+                    legacyDateFormatLocal.get()?.parse(normalized)
+                } catch (e2: ParseException) {
+                    null
+                }
+            }
         }
     }
 
