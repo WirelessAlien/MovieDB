@@ -1252,6 +1252,39 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         return count
     }
 
+    data class SavedStatusInfo(
+        val category: Int,
+        val personalRating: Double?
+    )
+
+    fun getAllSavedStatusMap(): Map<String, SavedStatusInfo> {
+        val statusMap = HashMap<String, SavedStatusInfo>()
+        val db = this.readableDatabase
+        val cursor = db.query(
+            TABLE_MOVIES,
+            arrayOf(COLUMN_MOVIES_ID, COLUMN_MOVIE, COLUMN_CATEGORIES, COLUMN_PERSONAL_RATING),
+            null,
+            null,
+            null,
+            null,
+            null
+        )
+        cursor.use { c ->
+            val idIdx = c.getColumnIndexOrThrow(COLUMN_MOVIES_ID)
+            val isMovieIdx = c.getColumnIndexOrThrow(COLUMN_MOVIE)
+            val catIdx = c.getColumnIndexOrThrow(COLUMN_CATEGORIES)
+            val ratingIdx = c.getColumnIndexOrThrow(COLUMN_PERSONAL_RATING)
+            while (c.moveToNext()) {
+                val id = c.getInt(idIdx)
+                val isMovie = c.getInt(isMovieIdx)
+                val category = c.getInt(catIdx)
+                val personalRating = if (!c.isNull(ratingIdx)) c.getDouble(ratingIdx) else null
+                statusMap["${id}_$isMovie"] = SavedStatusInfo(category, personalRating)
+            }
+        }
+        return statusMap
+    }
+
     fun isShowInDatabase(movieId: Int): Boolean {
         val db = this.readableDatabase
         var cursor: Cursor? = null

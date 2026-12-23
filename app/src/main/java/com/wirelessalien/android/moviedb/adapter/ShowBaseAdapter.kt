@@ -54,6 +54,7 @@ import com.wirelessalien.android.moviedb.fragment.ListFragment
 import com.wirelessalien.android.moviedb.fragment.ListFragment.Companion.IS_MOVIE
 import com.wirelessalien.android.moviedb.fragment.ListFragment.Companion.IS_UPCOMING
 import com.wirelessalien.android.moviedb.helper.ConfigHelper
+import com.wirelessalien.android.moviedb.helper.MediaBadgeHelper
 import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.TmdbDetailsDatabaseHelper
 import kotlinx.coroutines.CoroutineScope
@@ -155,7 +156,7 @@ class ShowBaseAdapter(
 
             if (showData.has(KEY_CATEGORIES)) {
                 val category = showData.getInt(KEY_CATEGORIES)
-                val style = getCategoryBadgeStyle(context, category)
+                val style = MediaBadgeHelper.getCategoryBadgeStyle(context, category)
                 val isWatchingTv = category == 2 && showData.optInt(KEY_IS_MOVIE) == 0
 
                 val badgeText = if (isWatchingTv) {
@@ -186,27 +187,20 @@ class ShowBaseAdapter(
                 if (!mGridView) {
                     // List view: show Material You status pill next to title, keep poster clean
                     holder.categoryColorView?.visibility = View.GONE
-                    holder.statusBadge?.visibility = View.VISIBLE
-                    ViewCompat.setBackgroundTintList(
-                        holder.statusBadge!!,
-                        ColorStateList.valueOf(style.bgColor)
-                    )
-                    holder.statusIcon?.setImageResource(style.iconRes)
-                    ImageViewCompat.setImageTintList(
-                        holder.statusIcon!!,
-                        ColorStateList.valueOf(style.fgColor)
-                    )
-                    holder.statusText?.text = badgeText
-                    holder.statusText?.setTextColor(style.fgColor)
+                    if (holder.statusBadge != null && holder.statusIcon != null && holder.statusText != null) {
+                        MediaBadgeHelper.applyStatusPillView(
+                            holder.statusBadge,
+                            holder.statusIcon,
+                            holder.statusText,
+                            style,
+                            badgeText
+                        )
+                    }
                 } else {
                     // Grid view: compact Material You pill badge on poster top-start
                     holder.statusBadge?.visibility = View.GONE
-                    holder.categoryColorView?.visibility = View.VISIBLE
-                    holder.categoryColorView?.text = badgeText
-                    holder.categoryColorView?.setTextColor(style.fgColor)
                     holder.categoryColorView?.let {
-                        it.setBackgroundResource(R.drawable.bg_badge_pill)
-                        ViewCompat.setBackgroundTintList(it, ColorStateList.valueOf(style.bgColor))
+                        MediaBadgeHelper.applyStatusPillText(it, style.bgColor, style.fgColor, badgeText)
                     }
                 }
             } else {
@@ -230,12 +224,8 @@ class ShowBaseAdapter(
                         R.string.episode_s,
                         episodeNumber.toInt(), season.toInt()
                     )
-                    holder.categoryColorView?.visibility = View.VISIBLE
-                    holder.categoryColorView?.text = upcomingText
-                    holder.categoryColorView?.setTextColor(upcomingFg)
                     holder.categoryColorView?.let {
-                        it.setBackgroundResource(R.drawable.bg_badge_pill)
-                        ViewCompat.setBackgroundTintList(it, ColorStateList.valueOf(upcomingBg))
+                        MediaBadgeHelper.applyStatusPillText(it, upcomingBg, upcomingFg, upcomingText)
                     }
                 } else {
                     holder.categoryColorView?.visibility = View.GONE
@@ -994,149 +984,28 @@ class ShowBaseAdapter(
         return totalEpisodes
     }
 
-    private data class CategoryBadgeStyle(
-        val label: String,
-        val iconRes: Int,
-        val bgColor: Int,
-        val fgColor: Int
-    )
-
-    private fun getCategoryBadgeStyle(context: Context, category: Int): CategoryBadgeStyle {
-        return when (category) {
-            MovieDatabaseHelper.CATEGORY_WATCHED -> CategoryBadgeStyle(
-                label = context.getString(R.string.watched),
-                iconRes = R.drawable.ic_check,
-                bgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorPrimaryContainer, Color.DKGRAY
-                ),
-                fgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorOnPrimaryContainer, Color.WHITE
-                )
-            )
-
-            MovieDatabaseHelper.CATEGORY_WATCHING -> CategoryBadgeStyle(
-                label = context.getString(R.string.watching),
-                iconRes = R.drawable.ic_dot,
-                bgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorTertiaryContainer, Color.DKGRAY
-                ),
-                fgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorOnTertiaryContainer, Color.WHITE
-                )
-            )
-
-            MovieDatabaseHelper.CATEGORY_PLAN_TO_WATCH -> CategoryBadgeStyle(
-                label = context.getString(R.string.plan_to_watch),
-                iconRes = R.drawable.ic_bookmark_border,
-                bgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorSecondaryContainer, Color.DKGRAY
-                ),
-                fgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorOnSecondaryContainer, Color.WHITE
-                )
-            )
-
-            MovieDatabaseHelper.CATEGORY_ON_HOLD -> CategoryBadgeStyle(
-                label = context.getString(R.string.on_hold),
-                iconRes = R.drawable.ic_pause,
-                bgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.DKGRAY
-                ),
-                fgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.WHITE
-                )
-            )
-
-            MovieDatabaseHelper.CATEGORY_DROPPED -> CategoryBadgeStyle(
-                label = context.getString(R.string.dropped),
-                iconRes = R.drawable.ic_close,
-                bgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorErrorContainer, Color.DKGRAY
-                ),
-                fgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorOnErrorContainer, Color.WHITE
-                )
-            )
-
-            else -> CategoryBadgeStyle(
-                label = context.getString(R.string.unknown),
-                iconRes = R.drawable.ic_dot,
-                bgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY
-                ),
-                fgColor = MaterialColors.getColor(
-                    context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.WHITE
-                )
-            )
-        }
-    }
-
     private fun bindRatingIndicator(
         holder: ShowItemViewHolder,
         context: Context,
         rawRating: Double?,
         hasPersonalRating: Boolean
     ) {
-        if (rawRating == null || rawRating.isNaN() || rawRating <= 0.0) {
-            holder.ratingBadge?.visibility = View.GONE
-            holder.ratingText?.visibility = View.GONE
-            return
-        }
-
-        val scoreText = if (rawRating % 1.0 == 0.0) {
-            String.format(Locale.getDefault(), "%.0f", rawRating)
-        } else {
-            String.format(Locale.getDefault(), "%.1f", rawRating)
-        }
-
-        val bgColor = if (hasPersonalRating) {
-            MaterialColors.getColor(
-                context, androidx.appcompat.R.attr.colorPrimary, Color.DKGRAY
-            )
-        } else {
-            MaterialColors.getColor(
-                context, com.google.android.material.R.attr.colorSurfaceContainerHigh, Color.DKGRAY
-            )
-        }
-
-        val fgColor = if (hasPersonalRating) {
-            MaterialColors.getColor(
-                context, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE
-            )
-        } else {
-            MaterialColors.getColor(
-                context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.WHITE
-            )
-        }
-
-        val starIcon = if (hasPersonalRating) R.drawable.ic_star else R.drawable.ic_star_border
-
         if (!mGridView) {
-            holder.ratingBadge?.visibility = View.VISIBLE
-            holder.ratingBadge?.let {
-                ViewCompat.setBackgroundTintList(it, ColorStateList.valueOf(bgColor))
-            }
-            holder.ratingBadgeIcon?.setImageResource(starIcon)
-            holder.ratingBadgeIcon?.let {
-                ImageViewCompat.setImageTintList(it, ColorStateList.valueOf(fgColor))
-            }
-            holder.ratingBadgeText?.text = scoreText
-            holder.ratingBadgeText?.setTextColor(fgColor)
             holder.ratingText?.visibility = View.GONE
+            if (holder.ratingBadge != null && holder.ratingBadgeIcon != null && holder.ratingBadgeText != null) {
+                MediaBadgeHelper.applyRatingBadgeView(
+                    context,
+                    holder.ratingBadge,
+                    holder.ratingBadgeIcon,
+                    holder.ratingBadgeText,
+                    rawRating,
+                    hasPersonalRating
+                )
+            }
         } else {
             holder.ratingBadge?.visibility = View.GONE
-            holder.ratingText?.visibility = View.VISIBLE
-            holder.ratingText?.text = scoreText
-            holder.ratingText?.setTextColor(fgColor)
-            holder.ratingText?.let { tv ->
-                tv.setBackgroundResource(R.drawable.bg_badge_pill)
-                ViewCompat.setBackgroundTintList(tv, ColorStateList.valueOf(bgColor))
-                val icon = AppCompatResources.getDrawable(context, starIcon)?.mutate()
-                val sizePx = (11 * context.resources.displayMetrics.density).toInt()
-                icon?.setBounds(0, 0, sizePx, sizePx)
-                icon?.setTint(fgColor)
-                tv.compoundDrawablePadding = (2 * context.resources.displayMetrics.density).toInt()
-                tv.setCompoundDrawablesRelative(icon, null, null, null)
+            holder.ratingText?.let {
+                MediaBadgeHelper.applyRatingPillText(context, it, rawRating, hasPersonalRating)
             }
         }
     }

@@ -40,6 +40,7 @@ import com.wirelessalien.android.moviedb.activity.DetailActivity
 import com.wirelessalien.android.moviedb.databinding.ShowCardBinding
 import com.wirelessalien.android.moviedb.databinding.ShowGridCardBinding
 import com.wirelessalien.android.moviedb.fragment.ShowDetailsBottomSheet
+import com.wirelessalien.android.moviedb.helper.MediaBadgeHelper
 import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
 import com.wirelessalien.android.moviedb.tmdb.account.DeleteFromList
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +50,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.text.ParseException
 import java.util.Locale
-import kotlin.math.ceil
 
 class ShowPagingAdapter(
     private val genreList: HashMap<String, String?>,
@@ -58,6 +58,22 @@ class ShowPagingAdapter(
 ) : PagingDataAdapter<JSONObject, ShowPagingAdapter.ShowItemViewHolder>(DIFF_CALLBACK) {
 
     private var genreType: String? = null
+    private var statusLoadRequested = false
+
+    private fun ensureSavedStatusLoaded(context: Context) {
+        if (!MediaBadgeHelper.isSavedStatusLoaded() && !statusLoadRequested) {
+            statusLoadRequested = true
+            MediaBadgeHelper.refreshSavedStatusAsync(context) {
+                notifyDataSetChanged()
+            }
+        }
+    }
+
+    fun refreshSavedStatus(context: Context) {
+        MediaBadgeHelper.refreshSavedStatusAsync(context) {
+            notifyDataSetChanged()
+        }
+    }
 
     init {
         genreType = when (genreType) {
@@ -105,19 +121,37 @@ class ShowPagingAdapter(
             val name = if (showData.has(KEY_TITLE)) showData.getString(KEY_TITLE) else showData.getString(KEY_NAME)
             holder.showTitle.text = name
 
-            if (showData.has(KEY_CATEGORIES)) {
-                val categoryText = when (showData.getInt(KEY_CATEGORIES)) {
-                    0 -> "Plan to watch"
-                    1 -> "Watched"
-                    2 -> "Watching"
-                    3 -> "On hold"
-                    4 -> "Dropped"
-                    else -> "Unknown"
-                }
-                holder.binding?.categoryColor?.text = categoryText
-                holder.binding?.categoryColor?.visibility = View.VISIBLE
+            ensureSavedStatusLoaded(context)
+            val statusMap = MediaBadgeHelper.getCachedSavedStatus()
+            val isMovieFlag = if (showData.has(KEY_NAME)) 0 else 1
+            val savedInfo = statusMap["${showData.optInt(KEY_ID)}_$isMovieFlag"]
+            val effectiveCategory: Int? = if (showData.has(KEY_CATEGORIES)) {
+                showData.getInt(KEY_CATEGORIES)
             } else {
-                holder.binding?.categoryColor?.visibility = View.GONE
+                savedInfo?.category
+            }
+
+            if (effectiveCategory != null) {
+                val style = MediaBadgeHelper.getCategoryBadgeStyle(context, effectiveCategory)
+                if (!gridView) {
+                    holder.categoryColorView?.visibility = View.GONE
+                    if (holder.statusBadge != null && holder.statusIcon != null && holder.statusText != null) {
+                        MediaBadgeHelper.applyStatusPillView(
+                            holder.statusBadge,
+                            holder.statusIcon,
+                            holder.statusText,
+                            style
+                        )
+                    }
+                } else {
+                    holder.statusBadge?.visibility = View.GONE
+                    holder.categoryColorView?.let {
+                        MediaBadgeHelper.applyStatusPillText(it, style.bgColor, style.fgColor, style.label)
+                    }
+                }
+            } else {
+                holder.categoryColorView?.visibility = View.GONE
+                holder.statusBadge?.visibility = View.GONE
             }
 
             var dateString = if (showData.has(KEY_DATE_MOVIE)) showData.getString(KEY_DATE_MOVIE) else showData.getString(KEY_DATE_SERIES)
@@ -131,19 +165,35 @@ class ShowPagingAdapter(
             }
             holder.showDate.text = dateString
 
+            val accountRatingValue: Double? = if (showData.has(KEY_P_RATING)) {
+                val accountRating = showData.optJSONObject(KEY_P_RATING)
+                if (accountRating != null && accountRating.has("value")) {
+                    accountRating.optDouble("value").takeIf { !it.isNaN() }
+                } else null
+            } else null
 
-            if (showData.has(KEY_P_RATING)) {
-                val accountRating = showData.getJSONObject(KEY_P_RATING)
-                if (accountRating.has("value")) {
-                    holder.pRating?.visibility = View.VISIBLE
-                    val ratingValue = accountRating.getDouble("value")
-                    holder.pRating?.text = ceil(ratingValue).toInt().toString()
-                }
+            val personalRating = (accountRatingValue ?: savedInfo?.personalRating)
+                ?.takeIf { !it.isNaN() && it > 0.0 }
+            val tmdbRating = showData.optDouble(KEY_RATING, Double.NaN).let {
+                if (it.isNaN()) showData.optString(KEY_RATING).toDoubleOrNull() else it
             }
+            val displayRating = personalRating ?: tmdbRating
+            val isPersonal = personalRating != null
 
             if (!gridView) {
+                holder.pRating?.visibility = View.GONE
+                holder.showRating?.visibility = View.GONE
+                if (holder.ratingBadge != null && holder.ratingBadgeIcon != null && holder.ratingBadgeText != null) {
+                    MediaBadgeHelper.applyRatingBadgeView(
+                        context,
+                        holder.ratingBadge,
+                        holder.ratingBadgeIcon,
+                        holder.ratingBadgeText,
+                        displayRating,
+                        isPersonal
+                    )
+                }
                 holder.showDescription?.text = showData.getString(KEY_DESCRIPTION)
-                holder.showRating?.rating = showData.getString(KEY_RATING).toFloat() / 2
 
                 var genreIds = showData.getString(KEY_GENRES)
                 genreIds = if (!genreIds.isNullOrEmpty() && genreIds.length > 2) {
@@ -162,6 +212,15 @@ class ShowPagingAdapter(
                     }
                 }
                 holder.showGenre?.text = if (genreNames.isNotEmpty()) genreNames.substring(2) else ""
+            } else {
+                holder.ratingBadge?.visibility = View.GONE
+                if (showDeleteButton) {
+                    holder.pRating?.visibility = View.GONE
+                } else {
+                    holder.pRating?.let {
+                        MediaBadgeHelper.applyRatingPillText(context, it, displayRating, isPersonal)
+                    }
+                }
             }
 
         } catch (e: JSONException) {
@@ -287,6 +346,13 @@ class ShowPagingAdapter(
         val showGenre = binding?.genre
         val showRating = binding?.rating
         val pRating = gridBinding?.ratingText ?: binding?.ratingText
+        val categoryColorView = gridBinding?.categoryColor ?: binding?.categoryColor
+        val statusBadge = binding?.statusBadge
+        val statusIcon = binding?.statusIcon
+        val statusText = binding?.statusText
+        val ratingBadge = binding?.ratingBadge
+        val ratingBadgeIcon = binding?.ratingBadgeIcon
+        val ratingBadgeText = binding?.ratingBadgeText
         val showDate = gridBinding?.date ?: binding!!.date
         val deleteButton = gridBinding?.deleteButton ?: binding!!.deleteButton
     }

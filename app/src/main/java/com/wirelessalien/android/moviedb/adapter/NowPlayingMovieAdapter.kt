@@ -33,6 +33,8 @@ import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.activity.DetailActivity
 import com.wirelessalien.android.moviedb.databinding.HomeCardOneBinding
 import com.wirelessalien.android.moviedb.fragment.ShowDetailsBottomSheet
+import com.wirelessalien.android.moviedb.helper.MediaBadgeHelper
+import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
 import org.json.JSONException
 import org.json.JSONObject
 import java.text.ParseException
@@ -41,6 +43,23 @@ import java.util.Locale
 
 class NowPlayingMovieAdapter(private val mShowArrayList: ArrayList<JSONObject>?) :
     RecyclerView.Adapter<NowPlayingMovieAdapter.ShowItemViewHolder>() {
+
+    private var statusLoadRequested = false
+
+    private fun ensureSavedStatusLoaded(context: android.content.Context) {
+        if (!MediaBadgeHelper.isSavedStatusLoaded() && !statusLoadRequested) {
+            statusLoadRequested = true
+            MediaBadgeHelper.refreshSavedStatusAsync(context) {
+                notifyDataSetChanged()
+            }
+        }
+    }
+
+    fun refreshSavedStatus(context: android.content.Context) {
+        MediaBadgeHelper.refreshSavedStatusAsync(context) {
+            notifyDataSetChanged()
+        }
+    }
 
     override fun getItemCount(): Int {
         return mShowArrayList?.size ?: 0
@@ -67,6 +86,36 @@ class NowPlayingMovieAdapter(private val mShowArrayList: ArrayList<JSONObject>?)
 
             val name = if (showData.has(KEY_TITLE)) showData.getString(KEY_TITLE) else showData.getString(KEY_NAME)
             holder.binding.title.text = name
+
+            ensureSavedStatusLoaded(context)
+            val statusMap = MediaBadgeHelper.getCachedSavedStatus()
+            val isMovieFlag = if (showData.has(KEY_NAME)) 0 else 1
+            val savedInfo = statusMap["${showData.optInt(KEY_ID)}_$isMovieFlag"]
+
+            if (savedInfo != null) {
+                val style = MediaBadgeHelper.getCategoryBadgeStyle(context, savedInfo.category)
+                MediaBadgeHelper.applyStatusPillText(
+                    holder.binding.categoryColor,
+                    style.bgColor,
+                    style.fgColor,
+                    style.label
+                )
+            } else {
+                holder.binding.categoryColor.visibility = View.GONE
+            }
+
+            val personalRating = savedInfo?.personalRating?.takeIf { !it.isNaN() && it > 0.0 }
+            val tmdbRating = showData.optDouble(KEY_RATING, Double.NaN).let {
+                if (it.isNaN()) showData.optString(KEY_RATING).toDoubleOrNull() else it
+            }
+            val displayRating = personalRating ?: tmdbRating
+            val isPersonal = personalRating != null
+            MediaBadgeHelper.applyRatingPillText(
+                context,
+                holder.binding.ratingText,
+                displayRating,
+                isPersonal
+            )
 
             holder.binding.typeIcon.visibility = View.VISIBLE
             holder.binding.typeIcon.setImageResource(
