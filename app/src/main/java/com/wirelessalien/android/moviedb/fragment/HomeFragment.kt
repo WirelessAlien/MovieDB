@@ -230,6 +230,7 @@ class HomeFragment : BaseFragment() {
             if (::mTVShowAdapter.isInitialized) mTVShowAdapter.notifyDataSetChanged()
             if (::mUpcomingMovieAdapter.isInitialized) mUpcomingMovieAdapter.notifyDataSetChanged()
             if (::mUpcomingTVAdapter.isInitialized) mUpcomingTVAdapter.notifyDataSetChanged()
+            binding.trendingViewPager.adapter?.notifyDataSetChanged()
         }
     }
 
