@@ -204,7 +204,18 @@ class TrendingPagerAdapter(private val mShowArrayList: ArrayList<JSONObject>?) :
             holder.binding.date.alpha = AnimationUtils.lerp(1f, 0f, 0f, 80f, maskRect.left)
             holder.binding.trendingText.alpha = AnimationUtils.lerp(1f, 0f, 0f, 80f, maskRect.left)
             holder.binding.typeText.alpha = AnimationUtils.lerp(1f, 0f, 0f, 80f, maskRect.left)
-            holder.binding.trendingBadges.alpha = AnimationUtils.lerp(1f, 0f, 0f, 80f, maskRect.left)
+
+            val cardWidth = holder.binding.cardView2.width.toFloat()
+            if (cardWidth > 0f) {
+                val rightClip = (maskRect.right - cardWidth).coerceAtMost(0f)
+                holder.binding.trendingBadges.translationX = rightClip
+            }
+            val badgesWidth = holder.binding.trendingBadges.width.toFloat()
+            holder.binding.trendingBadges.alpha = if (badgesWidth > 0f) {
+                ((maskRect.width() - badgesWidth) / 48f).coerceIn(0f, 1f)
+            } else {
+                AnimationUtils.lerp(1f, 0f, 0f, 80f, maskRect.left)
+            }
         }
     }
 
