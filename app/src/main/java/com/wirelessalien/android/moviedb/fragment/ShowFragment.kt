@@ -156,6 +156,9 @@ class ShowFragment : BaseFragment() {
         } else {
             activityBinding.upnextChip.visibility = View.GONE
         }
+        if (::pagingAdapter.isInitialized) {
+            pagingAdapter.refreshSavedStatus(requireContext())
+        }
         requireActivity().invalidateOptionsMenu()
     }
 

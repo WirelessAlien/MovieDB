@@ -224,6 +224,13 @@ class HomeFragment : BaseFragment() {
         } else {
             activityBinding.upnextChip.visibility = View.GONE
         }
+        com.wirelessalien.android.moviedb.helper.MediaBadgeHelper.refreshSavedStatusAsync(requireContext()) {
+            if (!isAdded) return@refreshSavedStatusAsync
+            if (::mHomeShowAdapter.isInitialized) mHomeShowAdapter.notifyDataSetChanged()
+            if (::mTVShowAdapter.isInitialized) mTVShowAdapter.notifyDataSetChanged()
+            if (::mUpcomingMovieAdapter.isInitialized) mUpcomingMovieAdapter.notifyDataSetChanged()
+            if (::mUpcomingTVAdapter.isInitialized) mUpcomingTVAdapter.notifyDataSetChanged()
+        }
     }
 
     private fun createShowList() {
