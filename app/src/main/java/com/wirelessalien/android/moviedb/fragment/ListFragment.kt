@@ -2093,6 +2093,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
         }
 
         // Set a new adapter with the filtered ArrayList.
+        mShowAdapter.currentSortMode = sortPreference
         if (mSearchView) {
             mShowAdapter.updateData(mSearchShowArrayList)
         } else {

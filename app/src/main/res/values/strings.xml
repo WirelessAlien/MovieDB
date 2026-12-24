@@ -1062,4 +1062,13 @@
     <string name="mark_as_un_watched_s">Unwatched (Simkl)</string>
     <string name="completed">Completed</string>
     <string name="remove_from_simkl">Remove from Simkl</string>
+
+    <string name="reset_date">Reset date</string>
+    <string name="title_track_by_seasons">Track progress by seasons by default</string>
+    <string name="summary_track_by_seasons">Default the progress slider to seasons instead of episodes for TV shows</string>
+    <string name="episodes_mode">Episodes</string>
+    <string name="seasons_mode">Seasons</string>
+    <string name="seasons_seen">Seasons: %1$d / %2$d</string>
+    <string name="marked_seasons_as_watched">Marked %1$d seasons as watched</string>
+    <string name="marked_seasons_as_unwatched">Marked %1$d seasons as unwatched</string>
 </resources>

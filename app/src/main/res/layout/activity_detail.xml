@@ -569,6 +569,36 @@
                             android:layout_gravity="center_horizontal"
                             android:text="@string/episodesL"/>
 
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/progressModeToggleGroup"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginTop="6dp"
+                            android:visibility="gone"
+                            app:singleSelection="true"
+                            app:selectionRequired="true"
+                            app:checkedButton="@id/btnModeEpisodes">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnModeEpisodes"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="36dp"
+                                android:paddingHorizontal="16dp"
+                                android:text="@string/episodes_mode" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnModeSeasons"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="36dp"
+                                android:paddingHorizontal="16dp"
+                                android:text="@string/seasons_mode" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+
                         <RelativeLayout
                             android:id="@+id/episodeSliderLayout"
                             android:layout_width="match_parent"
