@@ -85,6 +85,7 @@ class ShowBaseAdapter(
     private var bottomSheetDialog: BottomSheetDialog? = null
     private var bottomSheetBinding: BottomSheetSeasonEpisodeBinding? = null
     private var currentEpisodeAdapter: EpisodeSavedAdapter? = null
+    var currentSortMode: String? = null
 
     init {
         genreType = when (genreType) {
@@ -234,31 +235,79 @@ class ShowBaseAdapter(
 
             var dateString = when {
                 showData.has(ListFragment.UPCOMING_DATE) -> showData.optString(ListFragment.UPCOMING_DATE)
+                currentSortMode == "start_date_order" -> {
+                    val startDate = showData.optString(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, "")
+                    if (startDate.isNotBlank() && startDate != "null") {
+                        startDate
+                    } else if (showData.has(KEY_DATE_MOVIE)) {
+                        showData.optString(KEY_DATE_MOVIE)
+                    } else {
+                        showData.optString(KEY_DATE_SERIES)
+                    }
+                }
+                currentSortMode == "finish_date_order" -> {
+                    val finishDate = showData.optString(MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE, "")
+                    if (finishDate.isNotBlank() && finishDate != "null") {
+                        finishDate
+                    } else if (showData.has(KEY_DATE_MOVIE)) {
+                        showData.optString(KEY_DATE_MOVIE)
+                    } else {
+                        showData.optString(KEY_DATE_SERIES)
+                    }
+                }
                 showData.has(KEY_DATE_MOVIE) -> showData.optString(KEY_DATE_MOVIE)
                 else -> showData.optString(KEY_DATE_SERIES)
             }
 
-            val formats = listOf(
-                "yyyy-MM-dd",
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-                "dd-MM-yyyy"
-            )
-
-            var parsedDate: Date? = null
-            for (format in formats) {
-                try {
-                    val formatter = SimpleDateFormat(format, Locale.getDefault())
-                    parsedDate = formatter.parse(dateString)
-                    if (parsedDate != null) break
-                } catch (e: ParseException) {
-                    continue
+            dateString = when {
+                dateString.endsWith("-00-00") && dateString.length >= 10 -> dateString.substring(0, 4)
+                dateString.startsWith("00-00-") && dateString.length >= 10 -> dateString.substring(6)
+                dateString.endsWith("-00") && dateString.length >= 7 -> {
+                    val monthYear = dateString.substring(0, 7)
+                    try {
+                        SimpleDateFormat("yyyy-MM", Locale.getDefault()).parse(monthYear)?.let {
+                            SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(it)
+                        } ?: monthYear
+                    } catch (e: ParseException) {
+                        monthYear
+                    }
                 }
-            }
+                dateString.startsWith("00-") && dateString.length >= 10 -> {
+                    val monthYear = dateString.substring(3)
+                    try {
+                        SimpleDateFormat("MM-yyyy", Locale.getDefault()).parse(monthYear)?.let {
+                            SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(it)
+                        } ?: monthYear
+                    } catch (e: ParseException) {
+                        monthYear
+                    }
+                }
+                else -> {
+                    val formats = listOf(
+                        "yyyy-MM-dd",
+                        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                        "dd-MM-yyyy"
+                    )
 
-            if (parsedDate != null) {
-                val localFormat =
-                    DateFormat.getDateInstance(DateFormat.DEFAULT, Locale.getDefault())
-                dateString = localFormat.format(parsedDate)
+                    var parsedDate: Date? = null
+                    for (format in formats) {
+                        try {
+                            val formatter = SimpleDateFormat(format, Locale.getDefault())
+                            parsedDate = formatter.parse(dateString)
+                            if (parsedDate != null) break
+                        } catch (e: ParseException) {
+                            continue
+                        }
+                    }
+
+                    if (parsedDate != null) {
+                        val localFormat =
+                            DateFormat.getDateInstance(DateFormat.DEFAULT, Locale.getDefault())
+                        localFormat.format(parsedDate)
+                    } else {
+                        dateString
+                    }
+                }
             }
             holder.showDate.text = dateString
 
@@ -397,12 +446,62 @@ class ShowBaseAdapter(
                     }
                 }
 
+                val seasonActionButton = bottomSheetBinding!!.seasonActionButton
+                var selectedSeasonForAction: Int? = null
+
+                fun updateSeasonActionButton(sNum: Int) {
+                    val episodes = getEpisodesForSeasonFromTmdbDatabase(tvShowId, sNum)
+                    if (episodes.isEmpty()) {
+                        seasonActionButton.visibility = View.GONE
+                        seasonActionButton.isEnabled = false
+                        return
+                    }
+                    val watchedEpisodes = getWatchedEpisodesFromDb(tvShowId, sNum)
+                    val allWatched = episodes.all { watchedEpisodes.contains(it) }
+                    seasonActionButton.text = context.getString(
+                        if (allWatched) R.string.mark_season_unwatched else R.string.mark_season_watched
+                    )
+                    seasonActionButton.visibility = View.VISIBLE
+                    seasonActionButton.isEnabled = true
+                }
+
+                seasonActionButton.setOnClickListener {
+                    val sNum = selectedSeasonForAction ?: return@setOnClickListener
+                    val episodes = getEpisodesForSeasonFromTmdbDatabase(tvShowId, sNum)
+                    if (episodes.isEmpty()) return@setOnClickListener
+                    val watchedEpisodes = getWatchedEpisodesFromDb(tvShowId, sNum)
+                    val allWatched = episodes.all { watchedEpisodes.contains(it) }
+                    MovieDatabaseHelper(context).use { dbHelper ->
+                        if (allWatched) {
+                            dbHelper.removeEpisodeNumber(tvShowId, sNum, watchedEpisodes)
+                            episodes.forEach { currentEpisodeAdapter?.updateEpisodeWatched(it, false) }
+                        } else {
+                            val toAdd = episodes.filter { !watchedEpisodes.contains(it) }
+                            if (toAdd.isNotEmpty()) {
+                                dbHelper.addEpisodeNumber(tvShowId, sNum, toAdd, currentDate)
+                            }
+                            episodes.forEach { currentEpisodeAdapter?.updateEpisodeWatched(it, true) }
+                        }
+                    }
+
+                    val newTotalWatched = getWatchedEpisodesCount(showData)
+                    episodeSlider.value = newTotalWatched.coerceIn(0, totalEpisodes).toFloat()
+                    saveButton.isEnabled = false
+                    updateSeasonActionButton(sNum)
+
+                    val nextEpisodeDetails = getNextEpisodeDetails(tvShowId)
+                    val (seasonNumberN, episodeNumberN) = nextEpisodeDetails ?: Pair(1, 1)
+                    showInitialEpisode(tvShowId, seasonNumberN ?: 1, episodeNumberN ?: 1)
+                    notifyDataSetChanged()
+                }
+
                 // Add season chips
                 seasons.forEach { seasonNumber ->
                     val chip = Chip(context).apply {
                         text = context.getString(R.string.season_p, seasonNumber)
                         isCheckable = true
                         setOnClickListener {
+                            selectedSeasonForAction = seasonNumber
                             val episodes = getEpisodesForSeasonFromTmdbDatabase(
                                 showData.optInt(KEY_ID),
                                 seasonNumber
@@ -418,6 +517,7 @@ class ShowBaseAdapter(
                                 this@ShowBaseAdapter // Pass 'this' as the listener
                             )
                             recyclerViewEpisodes.adapter = currentEpisodeAdapter
+                            updateSeasonActionButton(seasonNumber)
                         }
                     }
                     chipGroupSeasons.addView(chip)
@@ -569,6 +669,7 @@ class ShowBaseAdapter(
                                 watchedEpisodesAfterUpdate.contains(episodeNumber)
                             )
                         }
+                        updateSeasonActionButton(currentSeason)
                     }
 
                     val nextEpisodeDetails = getNextEpisodeDetails(tvShowId)
@@ -612,6 +713,14 @@ class ShowBaseAdapter(
                 it.addToWatched.icon = AppCompatResources.getDrawable(
                     context,
                     if (isWatched) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+                )
+            }
+            val episodes = getEpisodesForSeasonFromTmdbDatabase(tvShowId, seasonNumber)
+            if (episodes.isNotEmpty() && it.seasonActionButton.visibility == View.VISIBLE) {
+                val watchedEpisodes = getWatchedEpisodesFromDb(tvShowId, seasonNumber)
+                val allWatched = episodes.all { ep -> watchedEpisodes.contains(ep) }
+                it.seasonActionButton.text = context.getString(
+                    if (allWatched) R.string.mark_season_unwatched else R.string.mark_season_watched
                 )
             }
         }

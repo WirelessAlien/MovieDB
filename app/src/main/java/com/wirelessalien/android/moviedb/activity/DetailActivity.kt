@@ -3839,115 +3839,237 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             if (!isMovie) {
                 binding.episodeSliderLayout.visibility = View.VISIBLE
                 binding.episodeTextH.visibility = View.VISIBLE
-                // Make sure to set proper slider values
-                val totalEpisodes = getTotalEpisodesFromTmdb(context, movieId).coerceAtLeast(0)
-                val watchedEpisodesCount = getWatchedEpisodesCount(movieId).coerceAtLeast(0)
+                binding.progressModeToggleGroup.visibility = View.VISIBLE
 
-                binding.episodeSlider.apply {
-                    valueFrom = 0f
-                    valueTo = totalEpisodes.toFloat()
-                    value = watchedEpisodesCount.coerceIn(valueFrom.toInt(), valueTo.toInt()).toFloat()
+                val defaultBySeasons = preferences.getBoolean("key_track_by_seasons", false)
+                var isSeasonsMode = defaultBySeasons
+                binding.progressModeToggleGroup.check(
+                    if (defaultBySeasons) R.id.btnModeSeasons else R.id.btnModeEpisodes
+                )
+
+                fun getStandardSeasons(): List<Int> =
+                    getSeasonsFromTmdbDatabase(movieId).filter { it > 0 }.sorted()
+
+                fun getWatchedSeasonsCount(): Int {
+                    val seasonsS = getStandardSeasons()
+                    val seasonsString = getSeasonsStringFromTmdbDatabase(movieId)
+                    val allWatchedEpisodes = getAllWatchedEpisodesFromDb(movieId)
+                    return seasonsS.count { seasonNumber ->
+                        val episodesInSeason = if (seasonsString.isNotEmpty()) {
+                            parseEpisodesForSeasonTmdb(seasonsString, seasonNumber)
+                        } else {
+                            emptyList()
+                        }
+                        val watchedInSeason = allWatchedEpisodes[seasonNumber] ?: emptyList()
+                        episodesInSeason.isNotEmpty() && episodesInSeason.all { watchedInSeason.contains(it) }
+                    }
+                }
+
+                fun configureProgressSlider() {
+                    if (isSeasonsMode) {
+                        val totalSeasons = getStandardSeasons().size.coerceAtLeast(0)
+                        val watchedSeasons = getWatchedSeasonsCount().coerceAtLeast(0)
+                        binding.episodeTextH.text = getString(R.string.seasons_seen, watchedSeasons, totalSeasons)
+                        binding.episodeSlider.isEnabled = totalSeasons > 0
+                        binding.episodeSlider.apply {
+                            val newMax = if (totalSeasons > 0) totalSeasons.toFloat() else 1f
+                            if (value > newMax || value < 0f) {
+                                value = 0f
+                            }
+                            valueFrom = 0f
+                            valueTo = newMax
+                            stepSize = 1f
+                            value = watchedSeasons.coerceIn(0, totalSeasons).toFloat()
+                        }
+                        binding.saveBtn.isEnabled = false
+                    } else {
+                        val totalEpisodesCount = getTotalEpisodesFromTmdb(context, movieId).coerceAtLeast(0)
+                        val watchedEpisodesCount = getWatchedEpisodesCount(movieId).coerceAtLeast(0)
+                        binding.episodeTextH.text = getString(R.string.episodesL)
+                        binding.episodeSlider.isEnabled = totalEpisodesCount > 0
+                        binding.episodeSlider.apply {
+                            val newMax = if (totalEpisodesCount > 0) totalEpisodesCount.toFloat() else 1f
+                            if (value > newMax || value < 0f) {
+                                value = 0f
+                            }
+                            valueFrom = 0f
+                            valueTo = newMax
+                            stepSize = 1f
+                            value = watchedEpisodesCount.coerceIn(0, totalEpisodesCount).toFloat()
+                        }
+                        binding.saveBtn.isEnabled = false
+                    }
+                }
+
+                configureProgressSlider()
+
+                binding.progressModeToggleGroup.clearOnButtonCheckedListeners()
+                binding.progressModeToggleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+                    if (isChecked) {
+                        isSeasonsMode = (checkedId == R.id.btnModeSeasons)
+                        configureProgressSlider()
+                    }
+                }
+
+                val currentDate = android.icu.text.SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
+                    .format(android.icu.util.Calendar.getInstance().time)
+
+                binding.episodeSlider.clearOnChangeListeners()
+                binding.episodeSlider.addOnChangeListener { _, value, _ ->
+                    binding.saveBtn.isEnabled = if (isSeasonsMode) {
+                        value.toInt() != getWatchedSeasonsCount()
+                    } else {
+                        value.toInt() != getWatchedEpisodesCount(movieId)
+                    }
+                }
+
+                binding.saveBtn.setOnClickListener {
+                    val dbHelper = MovieDatabaseHelper(context)
+                    val seasonsString = getSeasonsStringFromTmdbDatabase(movieId)
+                    val allWatchedEpisodes = getAllWatchedEpisodesFromDb(movieId)
+
+                    if (isSeasonsMode) {
+                        val targetSeasons = binding.episodeSlider.value.toInt()
+                        val seasonsS = getStandardSeasons()
+                        val seasonsToKeepWatched = seasonsS.take(targetSeasons).toSet()
+                        val seasonsAndEpisodesToAdd = mutableMapOf<Int, List<Int>>()
+                        val seasonsAndEpisodesToRemove = mutableMapOf<Int, List<Int>>()
+                        var markedSeasonsCount = 0
+                        var unmarkedSeasonsCount = 0
+
+                        for (seasonNumber in seasonsS) {
+                            val episodesInSeason = if (seasonsString.isNotEmpty()) {
+                                parseEpisodesForSeasonTmdb(seasonsString, seasonNumber)
+                            } else {
+                                emptyList()
+                            }
+                            val watchedInSeason = allWatchedEpisodes[seasonNumber] ?: emptyList()
+                            if (seasonsToKeepWatched.contains(seasonNumber)) {
+                                val toAdd = episodesInSeason.filter { !watchedInSeason.contains(it) }
+                                if (toAdd.isNotEmpty()) {
+                                    seasonsAndEpisodesToAdd[seasonNumber] = toAdd
+                                    markedSeasonsCount++
+                                }
+                            } else {
+                                if (watchedInSeason.isNotEmpty()) {
+                                    seasonsAndEpisodesToRemove[seasonNumber] = watchedInSeason
+                                    unmarkedSeasonsCount++
+                                }
+                            }
+                        }
+
+                        if (seasonsAndEpisodesToAdd.isNotEmpty()) {
+                            dbHelper.addEpisodes(movieId, seasonsAndEpisodesToAdd, currentDate)
+                        }
+                        if (seasonsAndEpisodesToRemove.isNotEmpty()) {
+                            dbHelper.removeEpisodes(movieId, seasonsAndEpisodesToRemove)
+                        }
+
+                        if (markedSeasonsCount > 0) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.marked_seasons_as_watched, markedSeasonsCount),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else if (unmarkedSeasonsCount > 0) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.marked_seasons_as_unwatched, unmarkedSeasonsCount),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        binding.episodeTextH.text = getString(R.string.seasons_seen, targetSeasons, seasonsS.size)
+                    } else {
+                        val episodesToMark = binding.episodeSlider.value.toInt()
+                        var episodesMarked = 0
+
+                        val seasonsS = getSeasonsFromTmdbDatabase(movieId)
+                        val markedEpisodes = mutableMapOf<Int, List<Int>>()
+
+                        // First, get total marked episodes across all seasons
+                        val totalMarkedEpisodes = seasonsS.sumOf { seasonNumber ->
+                            allWatchedEpisodes[seasonNumber]?.size ?: 0
+                        }
+
+                        if (episodesToMark < totalMarkedEpisodes) {
+                            // Need to remove episodes
+                            val seasonsAndEpisodesToRemove = mutableMapOf<Int, List<Int>>()
+                            for (seasonNumber in seasonsS.reversed()) {
+                                val watchedEpisodesR = (allWatchedEpisodes[seasonNumber] ?: emptyList()).sorted()
+                                val episodesToRemove = mutableListOf<Int>()
+
+                                for (episodeNumber in watchedEpisodesR.reversed()) {
+                                    if (totalMarkedEpisodes - episodesMarked > episodesToMark) {
+                                        episodesToRemove.add(episodeNumber)
+                                        episodesMarked++
+                                    } else {
+                                        break
+                                    }
+                                }
+
+                                if (episodesToRemove.isNotEmpty()) {
+                                    seasonsAndEpisodesToRemove[seasonNumber] = episodesToRemove
+                                    markedEpisodes[seasonNumber] = episodesToRemove
+                                }
+                            }
+                            if (seasonsAndEpisodesToRemove.isNotEmpty()) {
+                                dbHelper.removeEpisodes(movieId, seasonsAndEpisodesToRemove)
+                            }
+
+                            Toast.makeText(context,
+                                context.getString(R.string.marked_episodes_as_unwatched, episodesMarked), Toast.LENGTH_SHORT).show()
+                        } else {
+                            // Add episodes
+                            episodesMarked = totalMarkedEpisodes
+                            val seasonsAndEpisodesToAdd = mutableMapOf<Int, List<Int>>()
+                            for (seasonNumber in seasonsS) {
+                                val episodesInSeason = if (seasonsString.isNotEmpty()) parseEpisodesForSeasonTmdb(seasonsString, seasonNumber) else emptyList()
+                                val watchedEpisodesA = allWatchedEpisodes[seasonNumber] ?: emptyList()
+                                val markedEpisodesInSeason = mutableListOf<Int>()
+                                val episodesToAdd = mutableListOf<Int>()
+
+                                for (episodeNumber in episodesInSeason) {
+                                    if (episodesMarked < episodesToMark && !watchedEpisodesA.contains(episodeNumber)) {
+                                        episodesToAdd.add(episodeNumber)
+                                        markedEpisodesInSeason.add(episodeNumber)
+                                        episodesMarked++
+                                    }
+                                }
+
+                                if (episodesToAdd.isNotEmpty()) {
+                                    seasonsAndEpisodesToAdd[seasonNumber] = episodesToAdd
+                                }
+
+                                if (markedEpisodesInSeason.isNotEmpty()) {
+                                    markedEpisodes[seasonNumber] = markedEpisodesInSeason
+                                }
+                            }
+                            if (seasonsAndEpisodesToAdd.isNotEmpty()) {
+                                dbHelper.addEpisodes(movieId, seasonsAndEpisodesToAdd, currentDate)
+                            }
+
+                            // Show a toast message for added episodes
+                            val episodesAdded = episodesMarked - totalMarkedEpisodes
+                            if (episodesAdded > 0) {
+                                Toast.makeText(context,
+                                    context.getString(
+                                        R.string.marked_episodes_as_watched,
+                                        episodesAdded
+                                    ), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+
+                    lifecycleScope.launch {
+                        updateMovieEpisodes()
+                    }
+                    // Disable the save button after saving
+                    binding.saveBtn.isEnabled = false
                 }
             } else {
                 binding.episodeSliderLayout.visibility = View.GONE
                 binding.episodeTextH.visibility = View.GONE
-            }
-
-            val currentDate = android.icu.text.SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
-                .format(android.icu.util.Calendar.getInstance().time)
-
-            binding.saveBtn.isEnabled = false
-
-            binding.episodeSlider.addOnChangeListener { _, value, _ ->
-                binding.saveBtn.isEnabled = value.toInt() != getWatchedEpisodesCount(movieId)
-            }
-
-            binding.saveBtn.setOnClickListener {
-                val episodesToMark = binding.episodeSlider.value.toInt()
-                var episodesMarked = 0
-
-                val dbHelper = MovieDatabaseHelper(context)
-                val seasonsS = getSeasonsFromTmdbDatabase(movieId)
-                val markedEpisodes = mutableMapOf<Int, List<Int>>()
-
-                val allWatchedEpisodes = getAllWatchedEpisodesFromDb(movieId)
-                val seasonsString = getSeasonsStringFromTmdbDatabase(movieId)
-
-                // First, get total marked episodes across all seasons
-                val totalMarkedEpisodes = seasonsS.sumOf { seasonNumber ->
-                    allWatchedEpisodes[seasonNumber]?.size ?: 0
-                }
-
-                if (episodesToMark < totalMarkedEpisodes) {
-                    // Need to remove episodes
-                    val seasonsAndEpisodesToRemove = mutableMapOf<Int, List<Int>>()
-                    for (seasonNumber in seasonsS.reversed()) {
-                        val watchedEpisodesR = (allWatchedEpisodes[seasonNumber] ?: emptyList()).sorted()
-                        val episodesToRemove = mutableListOf<Int>()
-
-                        for (episodeNumber in watchedEpisodesR.reversed()) {
-                            if (totalMarkedEpisodes - episodesMarked > episodesToMark) {
-                                episodesToRemove.add(episodeNumber)
-                                episodesMarked++
-                            } else {
-                                break
-                            }
-                        }
-
-                        if (episodesToRemove.isNotEmpty()) {
-                            seasonsAndEpisodesToRemove[seasonNumber] = episodesToRemove
-                            markedEpisodes[seasonNumber] = episodesToRemove
-                        }
-                    }
-                    if (seasonsAndEpisodesToRemove.isNotEmpty()) {
-                        dbHelper.removeEpisodes(movieId, seasonsAndEpisodesToRemove)
-                    }
-
-                    Toast.makeText(context,
-                        context.getString(R.string.marked_episodes_as_unwatched, episodesMarked), Toast.LENGTH_SHORT).show()
-                } else {
-                    // Add episodes
-                    episodesMarked = totalMarkedEpisodes
-                    val seasonsAndEpisodesToAdd = mutableMapOf<Int, List<Int>>()
-                    for (seasonNumber in seasonsS) {
-                        val episodesInSeason = if (seasonsString.isNotEmpty()) parseEpisodesForSeasonTmdb(seasonsString, seasonNumber) else emptyList()
-                        val watchedEpisodesA = allWatchedEpisodes[seasonNumber] ?: emptyList()
-                        val markedEpisodesInSeason = mutableListOf<Int>()
-                        val episodesToAdd = mutableListOf<Int>()
-
-                        for (episodeNumber in episodesInSeason) {
-                            if (episodesMarked < episodesToMark && !watchedEpisodesA.contains(episodeNumber)) {
-                                episodesToAdd.add(episodeNumber)
-                                markedEpisodesInSeason.add(episodeNumber)
-                                episodesMarked++
-                            }
-                        }
-
-                        if (episodesToAdd.isNotEmpty()) {
-                            seasonsAndEpisodesToAdd[seasonNumber] = episodesToAdd
-                        }
-
-                        if (markedEpisodesInSeason.isNotEmpty()) {
-                            markedEpisodes[seasonNumber] = markedEpisodesInSeason
-                        }
-                    }
-                    if (seasonsAndEpisodesToAdd.isNotEmpty()) {
-                        dbHelper.addEpisodes(movieId, seasonsAndEpisodesToAdd, currentDate)
-                    }
-
-                    // Show a toast message for added episodes
-                    val episodesAdded = episodesMarked - totalMarkedEpisodes
-                    if (episodesAdded > 0) {
-                        Toast.makeText(context,
-                            context.getString(
-                                R.string.marked_episodes_as_watched,
-                                episodesAdded
-                            ), Toast.LENGTH_SHORT).show()
-                    }
-                }
-
-                // Disable the save button after saving
-                binding.saveBtn.isEnabled = false
+                binding.progressModeToggleGroup.visibility = View.GONE
             }
 
             binding.copyStartToEndBtn.setOnClickListener {
@@ -4715,6 +4837,50 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         val inflater = LayoutInflater.from(context)
         val dialogView = DialogDateFormatBinding.inflate(inflater)
         dialog.setContentView(dialogView.root)
+
+        val isStartDate = view.tag == "start_date"
+        val dateColumn = if (isStartDate) {
+            MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE
+        } else {
+            MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE
+        }
+        val hasSavedDate = databaseHelper.getMovieCursor(movieId).use { cursor ->
+            if (cursor.moveToFirst()) {
+                val colIndex = cursor.getColumnIndexOrThrow(dateColumn)
+                !cursor.isNull(colIndex) && cursor.getString(colIndex).isNotBlank()
+            } else {
+                false
+            }
+        }
+        dialogView.btnClearDate.visibility = if (hasSavedDate) View.VISIBLE else View.GONE
+
+        dialogView.btnClearDate.setOnClickListener {
+            database = databaseHelper.writableDatabase
+            databaseHelper.onCreate(database)
+
+            val movieValues = ContentValues()
+            if (isStartDate) {
+                movieValues.putNull(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE)
+                startDate = null
+                binding.startDateButton.setText(R.string.change_start_date_2)
+                binding.movieStartDate.setText(R.string.start_date_unknown)
+            } else {
+                movieValues.putNull(MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE)
+                finishDate = null
+                binding.endDateButton.setText(R.string.change_finish_date_2)
+                binding.movieFinishDate.setText(R.string.finish_date_unknown)
+            }
+            database.update(
+                MovieDatabaseHelper.TABLE_MOVIES,
+                movieValues,
+                "${MovieDatabaseHelper.COLUMN_MOVIES_ID}=$movieId",
+                null
+            )
+            updateCopyDateButtonsVisibility()
+            databaseUpdate()
+            dialog.dismiss()
+        }
+
         dialog.show()
 
         dialogView.btnCurrentDate.setOnClickListener {
@@ -5857,12 +6023,61 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 }
             }
 
+            val seasonActionButton = bottomSheetBinding.seasonActionButton
+            var selectedSeasonForAction: Int? = null
+
+            fun updateSeasonActionButton(sNum: Int) {
+                val episodes = TmdbDetailsDatabaseHelper(this@DetailActivity).use { it.getEpisodesForSeason(showId, sNum) }
+                if (episodes.isEmpty()) {
+                    seasonActionButton.visibility = View.GONE
+                    seasonActionButton.isEnabled = false
+                    return
+                }
+                val watchedEpisodes = databaseHelper.getWatchedEpisodesForSeason(showId, sNum)
+                val allWatched = episodes.all { watchedEpisodes.contains(it) }
+                seasonActionButton.text = getString(
+                    if (allWatched) R.string.mark_season_unwatched else R.string.mark_season_watched
+                )
+                seasonActionButton.visibility = View.VISIBLE
+                seasonActionButton.isEnabled = true
+            }
+
+            seasonActionButton.setOnClickListener {
+                val sNum = selectedSeasonForAction ?: return@setOnClickListener
+                val episodes = TmdbDetailsDatabaseHelper(this@DetailActivity).use { it.getEpisodesForSeason(showId, sNum) }
+                if (episodes.isEmpty()) return@setOnClickListener
+                val watchedEpisodes = databaseHelper.getWatchedEpisodesForSeason(showId, sNum)
+                val allWatched = episodes.all { watchedEpisodes.contains(it) }
+                val currentAdapter = bottomSheetBinding.recyclerViewEpisodes.adapter as? com.wirelessalien.android.moviedb.adapter.EpisodeSavedAdapter
+
+                if (allWatched) {
+                    databaseHelper.removeEpisodeNumber(showId, sNum, watchedEpisodes)
+                    episodes.forEach { currentAdapter?.updateEpisodeWatched(it, false) }
+                } else {
+                    val toAdd = episodes.filter { !watchedEpisodes.contains(it) }
+                    if (toAdd.isNotEmpty()) {
+                        databaseHelper.addEpisodeNumber(showId, sNum, toAdd, currentDate)
+                    }
+                    episodes.forEach { currentAdapter?.updateEpisodeWatched(it, true) }
+                }
+
+                val newTotalWatched = databaseHelper.getSeenEpisodesCount(showId)
+                episodeSlider.value = newTotalWatched.coerceIn(0, totalEpisodes).toFloat()
+                saveButton.isEnabled = false
+                updateSeasonActionButton(sNum)
+                lifecycleScope.launch {
+                    updateMovieEpisodes()
+                    updateEpisodeFragments()
+                }
+            }
+
             chipGroupSeasons.removeAllViews() // Clear any previous chips
             seasons.forEach { sNum ->
                 val chip = Chip(this).apply {
                     text = getString(R.string.season_p, sNum)
                     isCheckable = true
                     setOnClickListener {
+                        selectedSeasonForAction = sNum
                         val episodes = TmdbDetailsDatabaseHelper(this@DetailActivity).use { it.getEpisodesForSeason(showId, sNum) }
                         val watchedEpisodes = databaseHelper.getWatchedEpisodesForSeason(showId, sNum)
 
@@ -5879,11 +6094,13 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                                 override fun onEpisodeWatchedStatusChanged(tvShowId: Int, seasonNumber: Int, episodeNumber: Int, isWatched: Boolean) {
                                     val currentAdapter = bottomSheetBinding.recyclerViewEpisodes.adapter as? com.wirelessalien.android.moviedb.adapter.EpisodeSavedAdapter
                                     currentAdapter?.updateEpisodeWatched(episodeNumber, isWatched)
+                                    updateSeasonActionButton(seasonNumber)
                                     lifecycleScope.launch { updateEpisodeFragments() }
                                 }
                             }
                         )
                         recyclerViewEpisodes.adapter = episodeAdapter
+                        updateSeasonActionButton(sNum)
                     }
                 }
                 chipGroupSeasons.addView(chip)

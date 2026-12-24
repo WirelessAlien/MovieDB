@@ -53,4 +53,14 @@
         android:layout_height="wrap_content"
         android:text="@string/remember_the_full_date"
         android:layout_marginTop="16dp"/>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnClearDate"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/reset_date"
+        android:textColor="?attr/colorError"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"/>
 </LinearLayout>
