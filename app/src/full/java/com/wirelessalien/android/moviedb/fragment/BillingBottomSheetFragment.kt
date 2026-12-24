@@ -45,7 +45,8 @@ class BillingBottomSheetFragment : BottomSheetDialogFragment() {
     private var _binding: FragmentBillingBottomSheetBinding? = null
     private val binding get() = _binding!!
     private lateinit var billingHelper: BillingHelper
-    private var oneTimeProductDetails: ProductDetails? = null
+    private val oneTimeProducts = mutableMapOf<String, ProductDetails>()
+    private var selectedOneTimeProductId: String = BillingHelper.SUPPORT_TIER_2_PRODUCT_ID
     private var subscriptionProductDetails: ProductDetails? = null
 
     var onPurchaseSuccess: (() -> Unit)? = null
@@ -78,9 +79,24 @@ class BillingBottomSheetFragment : BottomSheetDialogFragment() {
 
         binding.btnBuyLifetime.isEnabled = false
         binding.btnSubscribe.isEnabled = false
+        binding.chipGroupOneTimeTiers.visibility = View.VISIBLE
+        binding.chipTier2.isChecked = true
+
+        binding.chipGroupOneTimeTiers.setOnCheckedStateChangeListener { _, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            selectedOneTimeProductId = when (checkedId) {
+                R.id.chip_tier_1 -> BillingHelper.ONE_TIME_PRODUCT_ID
+                R.id.chip_tier_2 -> BillingHelper.SUPPORT_TIER_2_PRODUCT_ID
+                R.id.chip_tier_3 -> BillingHelper.SUPPORT_TIER_3_PRODUCT_ID
+                else -> selectedOneTimeProductId
+            }
+            updateSelectedOneTimeButton()
+        }
 
         binding.btnBuyLifetime.setOnClickListener {
-            oneTimeProductDetails?.let { billingHelper.launchBillingFlow(requireActivity(), it) }
+            oneTimeProducts[selectedOneTimeProductId]?.let {
+                billingHelper.launchBillingFlow(requireActivity(), it)
+            }
         }
 
         binding.btnSubscribe.setOnClickListener {
@@ -119,6 +135,7 @@ class BillingBottomSheetFragment : BottomSheetDialogFragment() {
                         }
                         is PurchaseStatus.Pending -> {
                             binding.description.text = getString(R.string.payment_pending)
+                            setOneTimeChipsEnabled(false)
                             binding.btnBuyLifetime.isEnabled = false
                             binding.btnSubscribe.isEnabled = false
                         }
@@ -156,6 +173,7 @@ class BillingBottomSheetFragment : BottomSheetDialogFragment() {
                     }
                     is PurchaseStatus.Pending -> {
                         binding.description.text = getString(R.string.payment_pending)
+                        setOneTimeChipsEnabled(false)
                         binding.btnBuyLifetime.isEnabled = false
                         binding.btnSubscribe.isEnabled = false
                     }
@@ -164,11 +182,10 @@ class BillingBottomSheetFragment : BottomSheetDialogFragment() {
                     }
                     is PurchaseStatus.NotPurchased -> {
                         billingHelper.queryProducts(
-                            onOneTimeProductLoaded = { productDetails ->
+                            onOneTimeProductsLoaded = { productDetailsList ->
                                 if (_binding != null) {
                                     viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
-                                        oneTimeProductDetails = productDetails
-                                        updateUIForOneTimeProduct(productDetails)
+                                        updateUIForOneTimeProducts(productDetailsList)
                                     }
                                 }
                             },
@@ -187,11 +204,61 @@ class BillingBottomSheetFragment : BottomSheetDialogFragment() {
         }
     }
 
-    private fun updateUIForOneTimeProduct(productDetails: ProductDetails) {
-        val formattedPrice = productDetails.oneTimePurchaseOfferDetails?.formattedPrice ?: "Unavailable"
+    private fun setOneTimeChipsEnabled(enabled: Boolean) {
+        binding.chipTier1.isEnabled = enabled
+        binding.chipTier2.isEnabled = enabled
+        binding.chipTier3.isEnabled = enabled
+    }
+
+    private fun updateUIForOneTimeProducts(products: List<ProductDetails>) {
+        oneTimeProducts.clear()
+        products.forEach { product ->
+            oneTimeProducts[product.productId] = product
+        }
+
         binding.lifetimeTitle.text = getString(R.string.lifetime_patron2)
-        binding.btnBuyLifetime.text = getString(R.string.lifetime_patron, formattedPrice)
-        binding.btnBuyLifetime.isEnabled = true
+
+        val chipProductPairs = listOf(
+            binding.chipTier1 to BillingHelper.ONE_TIME_PRODUCT_ID,
+            binding.chipTier2 to BillingHelper.SUPPORT_TIER_2_PRODUCT_ID,
+            binding.chipTier3 to BillingHelper.SUPPORT_TIER_3_PRODUCT_ID
+        )
+
+        chipProductPairs.forEach { (chip, productId) ->
+            val formattedPrice = oneTimeProducts[productId]?.oneTimePurchaseOfferDetails?.formattedPrice
+            if (formattedPrice != null) {
+                chip.text = formattedPrice
+                chip.isEnabled = true
+            } else {
+                chip.text = "—"
+                chip.isEnabled = false
+            }
+        }
+
+        if (oneTimeProducts[selectedOneTimeProductId]?.oneTimePurchaseOfferDetails?.formattedPrice == null) {
+            val fallbackEntry = chipProductPairs.firstOrNull {
+                oneTimeProducts[it.second]?.oneTimePurchaseOfferDetails?.formattedPrice != null
+            }
+            if (fallbackEntry != null) {
+                selectedOneTimeProductId = fallbackEntry.second
+                fallbackEntry.first.isChecked = true
+            }
+        }
+
+        updateSelectedOneTimeButton()
+    }
+
+    private fun updateSelectedOneTimeButton() {
+        val formattedPrice = oneTimeProducts[selectedOneTimeProductId]
+            ?.oneTimePurchaseOfferDetails
+            ?.formattedPrice
+        if (formattedPrice != null) {
+            binding.btnBuyLifetime.text = getString(R.string.lifetime_patron, formattedPrice)
+            binding.btnBuyLifetime.isEnabled = true
+        } else {
+            binding.btnBuyLifetime.text = getString(R.string.lifetime_patron_unavailable)
+            binding.btnBuyLifetime.isEnabled = false
+        }
     }
 
     private fun updateUIForSubscriptionProduct(productDetails: ProductDetails) {
