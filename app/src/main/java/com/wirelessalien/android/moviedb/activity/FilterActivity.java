@@ -25,6 +25,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
@@ -49,12 +51,14 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.datepicker.MaterialDatePicker;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -333,27 +337,24 @@ public class FilterActivity extends AppCompatActivity {
                     Chip chip = new Chip(this);
                     chip.setText(genre.getString("name"));
                     chip.setId(Integer.parseInt(genre.getString("id")));
-                    chip.setCheckable(true);
+                    chip.setCheckable(false);
+                    applyChipState(chip, ChipFilterState.NEUTRAL);
                     chip.setOnClickListener(v -> {
                         Chip genreChip = (Chip) v;
                         int chipId = genreChip.getId();
 
                         if (withGenres.contains(chipId)) {
                             withGenres.remove((Integer) chipId);
-                            withoutGenres.add(chipId);
-
-                            genreChip.setChipBackgroundColorResource(R.color.colorRed);
-                            genreChip.setCloseIconResource(R.drawable.ic_close);
+                            if (!withoutGenres.contains(chipId)) {
+                                withoutGenres.add(chipId);
+                            }
+                            applyChipState(genreChip, ChipFilterState.EXCLUDED);
                         } else if (withoutGenres.contains(chipId)) {
                             withoutGenres.remove((Integer) chipId);
-
-                            genreChip.setChipBackgroundColorResource(android.R.color.transparent);
-                            genreChip.setCloseIconVisible(false);
+                            applyChipState(genreChip, ChipFilterState.NEUTRAL);
                         } else {
                             withGenres.add(chipId);
-
-                            genreChip.setChipBackgroundColorResource(R.color.md_theme_primary);
-                            genreChip.setCloseIconResource(R.drawable.ic_check);
+                            applyChipState(genreChip, ChipFilterState.INCLUDED);
                         }
                     });
                     chipGroup.addView(chip);
@@ -371,27 +372,24 @@ public class FilterActivity extends AppCompatActivity {
                 Chip chip = new Chip(this);
                 chip.setText(tag.getName());
                 chip.setTag(tag.getName());
-                chip.setCheckable(true);
+                chip.setCheckable(false);
+                applyChipState(chip, ChipFilterState.NEUTRAL);
                 chip.setOnClickListener(v -> {
                     Chip tagChip = (Chip) v;
                     String tagName = tagChip.getText().toString();
 
                     if (withTags.contains(tagName)) {
                         withTags.remove(tagName);
-                        withoutTags.add(tagName);
-
-                        tagChip.setChipBackgroundColorResource(R.color.colorRed);
-                        tagChip.setCloseIconResource(R.drawable.ic_close);
+                        if (!withoutTags.contains(tagName)) {
+                            withoutTags.add(tagName);
+                        }
+                        applyChipState(tagChip, ChipFilterState.EXCLUDED);
                     } else if (withoutTags.contains(tagName)) {
                         withoutTags.remove(tagName);
-
-                        tagChip.setChipBackgroundColorResource(android.R.color.transparent);
-                        tagChip.setCloseIconVisible(false);
+                        applyChipState(tagChip, ChipFilterState.NEUTRAL);
                     } else {
                         withTags.add(tagName);
-
-                        tagChip.setChipBackgroundColorResource(R.color.md_theme_primary);
-                        tagChip.setCloseIconResource(R.drawable.ic_check);
+                        applyChipState(tagChip, ChipFilterState.INCLUDED);
                     }
                 });
                 tagsChipGroup.addView(chip);
@@ -487,6 +485,70 @@ public class FilterActivity extends AppCompatActivity {
                 }
             }
         }.execute();
+    }
+
+    private enum ChipFilterState {
+        NEUTRAL,
+        INCLUDED,
+        EXCLUDED
+    }
+
+    private void applyChipState(Chip chip, ChipFilterState state) {
+        switch (state) {
+            case INCLUDED -> {
+                int bgColor = MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorPrimaryContainer,
+                        ContextCompat.getColor(this, R.color.md_theme_primaryContainer)
+                );
+                int fgColor = MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorOnPrimaryContainer,
+                        ContextCompat.getColor(this, R.color.md_theme_onPrimaryContainer)
+                );
+                chip.setChipBackgroundColor(ColorStateList.valueOf(bgColor));
+                chip.setTextColor(fgColor);
+                chip.setChipStrokeWidth(0f);
+                chip.setCloseIconResource(R.drawable.ic_check);
+                chip.setCloseIconTint(ColorStateList.valueOf(fgColor));
+                chip.setCloseIconVisible(true);
+            }
+            case EXCLUDED -> {
+                int bgColor = MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorErrorContainer,
+                        ContextCompat.getColor(this, R.color.md_theme_errorContainer)
+                );
+                int fgColor = MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorOnErrorContainer,
+                        ContextCompat.getColor(this, R.color.md_theme_onErrorContainer)
+                );
+                chip.setChipBackgroundColor(ColorStateList.valueOf(bgColor));
+                chip.setTextColor(fgColor);
+                chip.setChipStrokeWidth(0f);
+                chip.setCloseIconResource(R.drawable.ic_close);
+                chip.setCloseIconTint(ColorStateList.valueOf(fgColor));
+                chip.setCloseIconVisible(true);
+            }
+            case NEUTRAL -> {
+                int fgColor = MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorOnSurfaceVariant,
+                        ContextCompat.getColor(this, R.color.md_theme_onSurfaceVariant)
+                );
+                int strokeColor = MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorOutlineVariant,
+                        ContextCompat.getColor(this, R.color.md_theme_outlineVariant)
+                );
+                chip.setChipBackgroundColor(ColorStateList.valueOf(Color.TRANSPARENT));
+                chip.setTextColor(fgColor);
+                chip.setChipStrokeColor(ColorStateList.valueOf(strokeColor));
+                chip.setChipStrokeWidth(getResources().getDisplayMetrics().density);
+                chip.setCloseIconVisible(false);
+            }
+        }
     }
 
     private void addCountryChip(String name, String iso) {
@@ -890,23 +952,20 @@ public class FilterActivity extends AppCompatActivity {
 
                 Chip genreChip = findViewById(id);
                 if (genreChip != null) {
-                    genreChip.setChipBackgroundColorResource(R.color.md_theme_primary);
-                    genreChip.setCloseIconResource(R.drawable.ic_check);
-                    genreChip.setCloseIconVisible(true);
+                    applyChipState(genreChip, ChipFilterState.INCLUDED);
                 }
             }
         }
 
         // If any genres were excluded last time, select them as excluded in advance.
         if (withoutGenres != null) {
+            withoutGenres.removeAll(withGenres);
             for (int i = 0; i < withoutGenres.size(); i++) {
                 int id = withoutGenres.get(i);
 
                 Chip genreChip = findViewById(id);
                 if (genreChip != null) {
-                    genreChip.setChipBackgroundColorResource(R.color.colorRed);
-                    genreChip.setCloseIconResource(R.drawable.ic_close);
-                    genreChip.setCloseIconVisible(true);
+                    applyChipState(genreChip, ChipFilterState.EXCLUDED);
                 }
             }
         }
@@ -917,22 +976,19 @@ public class FilterActivity extends AppCompatActivity {
             for (String tag : withTags) {
                 Chip tagChip = tagsChipGroup.findViewWithTag(tag);
                 if (tagChip != null) {
-                    tagChip.setChipBackgroundColorResource(R.color.md_theme_primary);
-                    tagChip.setCloseIconResource(R.drawable.ic_check);
-                    tagChip.setCloseIconVisible(true);
+                    applyChipState(tagChip, ChipFilterState.INCLUDED);
                 }
             }
         }
 
         // If any tags were excluded last time
         if (withoutTags != null) {
+            withoutTags.removeAll(withTags);
             ChipGroup tagsChipGroup = findViewById(R.id.tagButtons);
             for (String tag : withoutTags) {
                 Chip tagChip = tagsChipGroup.findViewWithTag(tag);
                 if (tagChip != null) {
-                    tagChip.setChipBackgroundColorResource(R.color.colorRed);
-                    tagChip.setCloseIconResource(R.drawable.ic_close);
-                    tagChip.setCloseIconVisible(true);
+                    applyChipState(tagChip, ChipFilterState.EXCLUDED);
                 }
             }
         }
