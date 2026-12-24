@@ -55,6 +55,13 @@ class BillingHelper(
     companion object {
         const val TAG = "BillingHelper"
         const val ONE_TIME_PRODUCT_ID = "com.wirelessalien.moviedb.adfree.full"
+        const val SUPPORT_TIER_2_PRODUCT_ID = "com.wirelessalien.moviedb.support.tier2"
+        const val SUPPORT_TIER_3_PRODUCT_ID = "com.wirelessalien.moviedb.support.tier3"
+        val ONE_TIME_PRODUCT_IDS = listOf(
+            ONE_TIME_PRODUCT_ID,
+            SUPPORT_TIER_2_PRODUCT_ID,
+            SUPPORT_TIER_3_PRODUCT_ID
+        )
         const val SUBSCRIPTION_PRODUCT_ID = "com.wirelessalien.moviedb.sub.adfree"
         const val GRACE_PERIOD_MILLIS = 24 * 60 * 60 * 1000L // 24 hours
 
@@ -116,13 +123,20 @@ class BillingHelper(
         val hasSubscription = prefs.getBoolean(KEY_HAS_SUBSCRIPTION, false)
         val lastCheckTime = prefs.getLong(KEY_LAST_CHECK_TIME, 0)
 
-        val isCacheValid = System.currentTimeMillis() - lastCheckTime < CACHE_VALIDITY_MILLIS
-        if (!isCacheValid) return PurchaseStatus.Error
-
-        return if (hasLifetime || hasSubscription) {
-            PurchaseStatus.Purchased(hasLifetime, hasSubscription)
-        } else {
-            PurchaseStatus.NotPurchased
+        val isCacheValid = System.currentTimeMillis() - lastCheckTime < CACHE_VALIDITY_MILLIS
+
+        if (!isCacheValid) return PurchaseStatus.Error
+
+
+
+        return if (hasLifetime || hasSubscription) {
+
+            PurchaseStatus.Purchased(hasLifetime, hasSubscription)
+
+        } else {
+
+            PurchaseStatus.NotPurchased
+
         }
     }
 
@@ -137,26 +151,27 @@ class BillingHelper(
     }
 
     fun queryProducts(
-        onOneTimeProductLoaded: (ProductDetails) -> Unit,
+        onOneTimeProductsLoaded: (List<ProductDetails>) -> Unit,
         onSubscriptionProductLoaded: (ProductDetails) -> Unit
     ) {
         if (!isConnected) return
 
         coroutineScope.launch {
             val oneTimeParams = QueryProductDetailsParams.newBuilder().setProductList(
-                listOf(
+                ONE_TIME_PRODUCT_IDS.map { productId ->
                     QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(ONE_TIME_PRODUCT_ID)
+                        .setProductId(productId)
                         .setProductType(BillingClient.ProductType.INAPP)
                         .build()
-                )
+                }
             ).build()
 
             val oneTimeResult = billingClient.queryProductDetails(oneTimeParams)
             if (oneTimeResult.billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                oneTimeResult.productDetailsList?.firstOrNull()?.let {
-                    onOneTimeProductLoaded(it)
-                }
+                val sortedProducts = oneTimeResult.productDetailsList
+                    ?.sortedBy { ONE_TIME_PRODUCT_IDS.indexOf(it.productId).takeIf { idx -> idx >= 0 } ?: Int.MAX_VALUE }
+                    .orEmpty()
+                onOneTimeProductsLoaded(sortedProducts)
             }
 
             val subParams = QueryProductDetailsParams.newBuilder().setProductList(
@@ -196,17 +211,16 @@ class BillingHelper(
         billingClient.queryPurchasesAsync(paramsInApp) { resultInApp, purchasesInApp ->
             var isPurchased = false
             var isPending = false
-            var purchaseToAcknowledge: Purchase? = null
+            val purchasesToAcknowledge = mutableListOf<Purchase>()
 
             if (resultInApp.responseCode == BillingClient.BillingResponseCode.OK) {
                 for (purchase in purchasesInApp) {
-                    if (purchase.products.contains(ONE_TIME_PRODUCT_ID)) {
+                    if (purchase.products.any { it in ONE_TIME_PRODUCT_IDS }) {
                         if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
                             isPurchased = true
                             if (!purchase.isAcknowledged) {
-                                purchaseToAcknowledge = purchase
+                                purchasesToAcknowledge.add(purchase)
                             }
-                            break
                         } else if (purchase.purchaseState == Purchase.PurchaseState.PENDING) {
                             isPending = true
                         }
@@ -256,11 +270,13 @@ class BillingHelper(
                 }
 
                 if (isPurchased || isSubscribed) {
-                    handlePurchaseAcknowledging(purchaseToAcknowledge) {
-                        handlePurchaseAcknowledging(subToAcknowledge) {
-                            savePremiumStatus(isPurchased, isSubscribed)
-                            onResult(PurchaseStatus.Purchased(isPurchased, isSubscribed))
-                        }
+                    val allToAcknowledge = buildList {
+                        addAll(purchasesToAcknowledge)
+                        subToAcknowledge?.let { add(it) }
+                    }
+                    acknowledgePurchases(allToAcknowledge) {
+                        savePremiumStatus(isPurchased, isSubscribed)
+                        onResult(PurchaseStatus.Purchased(isPurchased, isSubscribed))
                     }
                 } else if (isPending || isSubPending) {
                     onResult(PurchaseStatus.Pending)
@@ -328,6 +344,19 @@ class BillingHelper(
                     }
                 }
             }
+        }
+    }
+
+    private fun acknowledgePurchases(
+        purchases: List<Purchase>,
+        onComplete: () -> Unit
+    ) {
+        if (purchases.isEmpty()) {
+            onComplete()
+            return
+        }
+        handlePurchaseAcknowledging(purchases.first()) {
+            acknowledgePurchases(purchases.drop(1), onComplete)
         }
     }
 
