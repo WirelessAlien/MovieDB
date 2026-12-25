@@ -39,6 +39,7 @@ import androidx.palette.graphics.Palette
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.animation.AnimationUtils
+import com.google.android.material.color.MaterialColors
 import com.squareup.picasso.Picasso
 import com.squareup.picasso.Picasso.LoadedFrom
 import com.squareup.picasso.Target
@@ -92,7 +93,13 @@ class TrendingPagerAdapter(private val mShowArrayList: ArrayList<JSONObject>?) :
             val isDarkTheme = uiModeManager.nightMode == UiModeManager.MODE_NIGHT_YES
             try {
                 if (showData.getString(KEY_IMAGE) == "null") {
-                    holder.binding.movieImage.setBackgroundColor(ResourcesCompat.getColor(context.resources, R.color.md_theme_outline, null))
+                    holder.binding.movieImage.setBackgroundColor(
+                        MaterialColors.getColor(
+                            context,
+                            com.google.android.material.R.attr.colorOutline,
+                            ContextCompat.getColor(context, R.color.md_theme_outline)
+                        )
+                    )
                 } else {
                     val imageUrl = "https://image.tmdb.org/t/p/$imageSize" + showData.getString(KEY_IMAGE)
                     holder.target = object : Target {
@@ -110,14 +117,29 @@ class TrendingPagerAdapter(private val mShowArrayList: ArrayList<JSONObject>?) :
                         }
 
                         override fun onBitmapFailed(e: Exception, errorDrawable: Drawable?) {
-                            val fallbackDrawable = errorDrawable ?: ContextCompat.getColor(context, R.color.md_theme_surface)
-                            holder.binding.movieImage.setBackgroundColor(ContextCompat.getColor(context, R.color.md_theme_surface))
+                            val surfaceColor = MaterialColors.getColor(
+                                context,
+                                com.google.android.material.R.attr.colorSurface,
+                                ContextCompat.getColor(context, R.color.md_theme_surface)
+                            )
+                            val fallbackDrawable = errorDrawable ?: surfaceColor
+                            holder.binding.movieImage.setBackgroundColor(surfaceColor)
                             holder.binding.movieImage.setBackgroundColor(fallbackDrawable as Int)
                         }
 
                         override fun onPrepareLoad(placeHolderDrawable: Drawable?) {
-                            placeHolderDrawable ?: ContextCompat.getColor(context, R.color.md_theme_outline)
-                            holder.binding.movieImage.setBackgroundColor(ContextCompat.getColor(context, R.color.md_theme_surface))
+                            val outlineColor = MaterialColors.getColor(
+                                context,
+                                com.google.android.material.R.attr.colorOutline,
+                                ContextCompat.getColor(context, R.color.md_theme_outline)
+                            )
+                            val surfaceColor = MaterialColors.getColor(
+                                context,
+                                com.google.android.material.R.attr.colorSurface,
+                                ContextCompat.getColor(context, R.color.md_theme_surface)
+                            )
+                            placeHolderDrawable ?: outlineColor
+                            holder.binding.movieImage.setBackgroundColor(surfaceColor)
                         }
                     }
                     Picasso.get().load(imageUrl).into(holder.target)

@@ -234,7 +234,7 @@ class TaggedListActivity : BaseActivity() {
                 chip.isChecked = true
                 val bgColor = MaterialColors.getColor(
                     this,
-                    com.google.android.material.R.attr.colorPrimary,
+                    androidx.appcompat.R.attr.colorPrimary,
                     ContextCompat.getColor(this, R.color.md_theme_primary)
                 )
                 val fgColor = MaterialColors.getColor(

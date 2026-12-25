@@ -28,12 +28,14 @@ import android.icu.text.SimpleDateFormat
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.paging.PagingDataAdapter
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import com.squareup.picasso.Picasso
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.activity.DetailActivity
@@ -107,10 +109,10 @@ class ShowPagingAdapter(
 
             if (showData.getString(KEY_POSTER) == "null") {
                 holder.showImage.setBackgroundColor(
-                    ResourcesCompat.getColor(
-                        context.resources,
-                        R.color.md_theme_outline,
-                        null
+                    MaterialColors.getColor(
+                        context,
+                        com.google.android.material.R.attr.colorOutline,
+                        ContextCompat.getColor(context, R.color.md_theme_outline)
                     )
                 )
             } else {

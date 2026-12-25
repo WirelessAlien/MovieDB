@@ -74,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.palette.graphics.Palette
 import androidx.preference.PreferenceManager
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.snackbar.Snackbar
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -3675,14 +3676,24 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                         Picasso.get().load(imageUrl).into(this)
                         retryCount++
                     } else {
+                        val surfaceColor = MaterialColors.getColor(
+                            context,
+                            com.google.android.material.R.attr.colorSurface,
+                            ContextCompat.getColor(context, R.color.md_theme_surface)
+                        )
                         errorDrawable ?: ContextCompat.getDrawable(context, R.color.md_theme_surface)
-                        binding.movieImage.setBackgroundColor(ContextCompat.getColor(context, R.color.md_theme_surface))
+                        binding.movieImage.setBackgroundColor(surfaceColor)
                     }
                 }
 
                 override fun onPrepareLoad(placeHolderDrawable: Drawable?) {
                     placeHolderDrawable?.let {
-                        binding.movieImage.setBackgroundColor(ContextCompat.getColor(context, R.color.md_theme_surface))
+                        val surfaceColor = MaterialColors.getColor(
+                            context,
+                            com.google.android.material.R.attr.colorSurface,
+                            ContextCompat.getColor(context, R.color.md_theme_surface)
+                        )
+                        binding.movieImage.setBackgroundColor(surfaceColor)
                     }
                 }
             }

@@ -34,6 +34,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.children
@@ -137,10 +138,10 @@ class ShowBaseAdapter(
             
             if (showData.getString(KEY_POSTER) == "null") {
                 holder.showImage.setBackgroundColor(
-                    ResourcesCompat.getColor(
-                        context.resources,
-                        R.color.md_theme_outline,
-                        null
+                    MaterialColors.getColor(
+                        context,
+                        com.google.android.material.R.attr.colorOutline,
+                        ContextCompat.getColor(context, R.color.md_theme_outline)
                     )
                 )
             } else {
@@ -866,10 +867,10 @@ class ShowBaseAdapter(
                         } else {
                             episodeImageView.visibility = View.VISIBLE
                             episodeImageView.setBackgroundColor(
-                                ResourcesCompat.getColor(
-                                    context.resources,
-                                    R.color.md_theme_outlineVariant,
-                                    null
+                                MaterialColors.getColor(
+                                    context,
+                                    com.google.android.material.R.attr.colorOutlineVariant,
+                                    ContextCompat.getColor(context, R.color.md_theme_outlineVariant)
                                 )
                             )
                             episodeName.visibility = View.GONE

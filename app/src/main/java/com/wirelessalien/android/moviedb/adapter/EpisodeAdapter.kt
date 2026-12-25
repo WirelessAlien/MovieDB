@@ -24,6 +24,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.icu.text.DateFormat
 import android.icu.text.DateFormatSymbols
 import android.icu.text.SimpleDateFormat
@@ -46,6 +47,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.timepicker.MaterialTimePicker
@@ -314,9 +316,14 @@ class EpisodeAdapter(
         } else {
             holder.binding.averageRating.text = ratingText
         }
+        val placeholderColor = MaterialColors.getColor(
+            context,
+            com.google.android.material.R.attr.colorSurface,
+            ContextCompat.getColor(context, R.color.md_theme_surface)
+        )
         Picasso.get()
             .load("https://image.tmdb.org/t/p/" + imageSize + episode.posterPath)
-            .placeholder(R.color.md_theme_surface)
+            .placeholder(ColorDrawable(placeholderColor))
             .into(holder.binding.image)
         holder.itemView.setBackgroundColor(Color.TRANSPARENT)
         val rating = episodeRatings[episode.episodeNumber] ?: 0.0
