@@ -3461,12 +3461,14 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     nextEpisode = fetchedNext
                 }
 
-                val entries = mutableListOf<Pair<String, androidx.fragment.app.Fragment>>()
-                lastEpisode?.let { entries.add(buildEpisodeFragmentEntry(it, "Latest Episode")) }
-                nextEpisode?.let { entries.add(buildEpisodeFragmentEntry(it, "Next Episode")) }
-                episodePagerAdapter.setFragments(entries)
-                if (episodeViewPager.adapter !== episodePagerAdapter) {
-                    episodeViewPager.adapter = episodePagerAdapter
+                if (!(showNextEpisodePref && added)) {
+                    val entries = mutableListOf<Pair<String, androidx.fragment.app.Fragment>>()
+                    lastEpisode?.let { entries.add(buildEpisodeFragmentEntry(it, "Latest Episode")) }
+                    nextEpisode?.let { entries.add(buildEpisodeFragmentEntry(it, "Next Episode")) }
+                    episodePagerAdapter.setFragments(entries)
+                    if (episodeViewPager.adapter !== episodePagerAdapter) {
+                        episodeViewPager.adapter = episodePagerAdapter
+                    }
                 }
             }
 
@@ -4009,7 +4011,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
-                        binding.episodeTextH.text = getString(R.string.seasons_seen, targetSeasons, seasonsS.size)
+                        binding.episodeTextH.text = getString(R.string.seasons_seen, getWatchedSeasonsCount(), seasonsS.size)
                     } else {
                         val episodesToMark = binding.episodeSlider.value.toInt()
                         var episodesMarked = 0
@@ -4901,11 +4903,12 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 binding.endDateButton.setText(R.string.change_finish_date_2)
                 binding.movieFinishDate.setText(R.string.finish_date_unknown)
             }
+            val movieFlag = if (isMovie) 1 else 0
             database.update(
                 MovieDatabaseHelper.TABLE_MOVIES,
                 movieValues,
-                "${MovieDatabaseHelper.COLUMN_MOVIES_ID}=$movieId",
-                null
+                "${MovieDatabaseHelper.COLUMN_MOVIES_ID}=? AND ${MovieDatabaseHelper.COLUMN_MOVIE}=?",
+                arrayOf(movieId.toString(), movieFlag.toString())
             )
             updateCopyDateButtonsVisibility()
             databaseUpdate()

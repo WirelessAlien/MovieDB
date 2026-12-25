@@ -22,7 +22,6 @@ package com.wirelessalien.android.moviedb.adapter
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.icu.text.DateFormat
 import android.icu.util.Calendar
@@ -36,9 +35,7 @@ import android.widget.Toast
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.ViewCompat
 import androidx.core.view.children
-import androidx.core.widget.ImageViewCompat
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -266,7 +263,7 @@ class ShowBaseAdapter(
                 dateString.endsWith("-00") && dateString.length >= 7 -> {
                     val monthYear = dateString.substring(0, 7)
                     try {
-                        SimpleDateFormat("yyyy-MM", Locale.getDefault()).parse(monthYear)?.let {
+                        SimpleDateFormat("yyyy-MM", Locale.US).parse(monthYear)?.let {
                             SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(it)
                         } ?: monthYear
                     } catch (e: ParseException) {
@@ -276,7 +273,7 @@ class ShowBaseAdapter(
                 dateString.startsWith("00-") && dateString.length >= 10 -> {
                     val monthYear = dateString.substring(3)
                     try {
-                        SimpleDateFormat("MM-yyyy", Locale.getDefault()).parse(monthYear)?.let {
+                        SimpleDateFormat("MM-yyyy", Locale.US).parse(monthYear)?.let {
                             SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(it)
                         } ?: monthYear
                     } catch (e: ParseException) {

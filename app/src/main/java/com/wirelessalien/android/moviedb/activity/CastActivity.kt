@@ -269,26 +269,24 @@ class CastActivity : BaseActivity() {
                             com.google.android.material.R.attr.colorSurface,
                             ContextCompat.getColor(context, R.color.md_theme_surface)
                         )
-                        val fallbackDrawable = errorDrawable ?: surfaceColor
-
-                        binding.actorImage.setBackgroundColor(surfaceColor)
-                        binding.actorImage.setBackgroundColor(fallbackDrawable as Int)
+                        if (errorDrawable != null) {
+                            binding.actorImage.setImageDrawable(errorDrawable)
+                        } else {
+                            binding.actorImage.setBackgroundColor(surfaceColor)
+                        }
                     }
 
                     override fun onPrepareLoad(placeHolderDrawable: Drawable?) {
-                        val outlineColor = MaterialColors.getColor(
-                            context,
-                            com.google.android.material.R.attr.colorOutline,
-                            ContextCompat.getColor(context, R.color.md_theme_outline)
-                        )
                         val surfaceColor = MaterialColors.getColor(
                             context,
                             com.google.android.material.R.attr.colorSurface,
                             ContextCompat.getColor(context, R.color.md_theme_surface)
                         )
-                        // Ensure placeHolderDrawable is not null
-                        placeHolderDrawable ?: outlineColor
-                        binding.actorImage.setBackgroundColor(surfaceColor)
+                        if (placeHolderDrawable != null) {
+                            binding.actorImage.setImageDrawable(placeHolderDrawable)
+                        } else {
+                            binding.actorImage.setBackgroundColor(surfaceColor)
+                        }
                     }
                 }
                 Picasso.get().load(imageUrl).into(target)
