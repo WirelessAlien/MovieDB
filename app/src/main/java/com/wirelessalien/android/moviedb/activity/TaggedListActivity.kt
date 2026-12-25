@@ -21,6 +21,7 @@
 package com.wirelessalien.android.moviedb.activity
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
@@ -33,6 +34,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.adapter.CustomizeTagsAdapter
@@ -230,20 +232,51 @@ class TaggedListActivity : BaseActivity() {
         when {
             selectedTagIds.contains(tagId) -> {
                 chip.isChecked = true
-                chip.chipBackgroundColor = ContextCompat.getColorStateList(this, R.color.md_theme_primary)
-                chip.setTextColor(ContextCompat.getColor(this, R.color.md_theme_onPrimary))
+                val bgColor = MaterialColors.getColor(
+                    this,
+                    com.google.android.material.R.attr.colorPrimary,
+                    ContextCompat.getColor(this, R.color.md_theme_primary)
+                )
+                val fgColor = MaterialColors.getColor(
+                    this,
+                    com.google.android.material.R.attr.colorOnPrimary,
+                    ContextCompat.getColor(this, R.color.md_theme_onPrimary)
+                )
+                chip.chipBackgroundColor = ColorStateList.valueOf(bgColor)
+                chip.setTextColor(fgColor)
                 chip.chipIcon = null
             }
             hiddenTagIds.contains(tagId) -> {
                 chip.isChecked = false
-                chip.chipBackgroundColor = ContextCompat.getColorStateList(this, R.color.md_theme_errorContainer)
-                chip.setTextColor(ContextCompat.getColor(this, R.color.md_theme_onErrorContainer))
+                val bgColor = MaterialColors.getColor(
+                    this,
+                    com.google.android.material.R.attr.colorErrorContainer,
+                    ContextCompat.getColor(this, R.color.md_theme_errorContainer)
+                )
+                val fgColor = MaterialColors.getColor(
+                    this,
+                    com.google.android.material.R.attr.colorOnErrorContainer,
+                    ContextCompat.getColor(this, R.color.md_theme_onErrorContainer)
+                )
+                chip.chipBackgroundColor = ColorStateList.valueOf(bgColor)
+                chip.setTextColor(fgColor)
                 chip.chipIcon = ContextCompat.getDrawable(this, R.drawable.ic_minus)
+                chip.chipIconTint = ColorStateList.valueOf(fgColor)
             }
             else -> {
                 chip.isChecked = false
-                chip.chipBackgroundColor = ContextCompat.getColorStateList(this, R.color.md_theme_surfaceVariant)
-                chip.setTextColor(ContextCompat.getColor(this, R.color.md_theme_onSurfaceVariant))
+                val bgColor = MaterialColors.getColor(
+                    this,
+                    com.google.android.material.R.attr.colorSurfaceVariant,
+                    ContextCompat.getColor(this, R.color.md_theme_surfaceVariant)
+                )
+                val fgColor = MaterialColors.getColor(
+                    this,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant,
+                    ContextCompat.getColor(this, R.color.md_theme_onSurfaceVariant)
+                )
+                chip.chipBackgroundColor = ColorStateList.valueOf(bgColor)
+                chip.setTextColor(fgColor)
                 chip.chipIcon = null
             }
         }
