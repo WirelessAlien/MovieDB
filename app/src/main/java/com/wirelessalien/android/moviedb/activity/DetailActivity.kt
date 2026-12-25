@@ -2777,33 +2777,49 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         }
     }
 
+    private fun buildEpisodeFragmentEntry(episode: JSONObject, label: String): Pair<String, androidx.fragment.app.Fragment> {
+        val showId = episode.optInt("show_id", movieId)
+        val seasonNum = episode.optInt("season_number", -1)
+        val epNum = episode.optInt("episode_number", -1)
+        val epName = episode.optString("name", "")
+        val airDate = episode.optString("air_date", "")
+        val key = "$label|$showId|$seasonNum|$epNum|$epName|$airDate"
+        return key to newInstance(episode, label)
+    }
+
     private suspend fun updateEpisodeFragments() {
-        withContext(Dispatchers.Main) {
-            if (!isMovie) {
-                episodePagerAdapter.clearFragments()
-                if (showNextEpisodePref && added) {
-                    val actualNextEpisode = determineActualNextEpisodeToWatch()
-                    if (actualNextEpisode != null) {
-                        episodePagerAdapter.addFragment(newInstance(actualNextEpisode, "Up Next"), 0)
-                    } else {
-                        // Optionally, display a message like "All episodes watched"
-                        // For now, just clear and show nothing or keep latest if available
-                        val lastEpisodeLocal = lastEpisode
-                        if (lastEpisodeLocal is JSONObject) {
-                            episodePagerAdapter.addFragment(newInstance(lastEpisodeLocal, "Latest Episode"), 0)
-                        }
-                    }
-                } else {
-                    val lastEpisodeLocal = lastEpisode
-                    if (lastEpisodeLocal is JSONObject) {
-                        episodePagerAdapter.addFragment(newInstance(lastEpisodeLocal, "Latest Episode"), 0)
-                    }
-                    val nextEpisodeLocal = nextEpisode
-                    if (nextEpisodeLocal is JSONObject) {
-                        episodePagerAdapter.addFragment(newInstance(nextEpisodeLocal, "Next Episode"), 1)
-                    }
+        if (isMovie) return
+
+        val entries = mutableListOf<Pair<String, androidx.fragment.app.Fragment>>()
+        if (showNextEpisodePref && added) {
+            val actualNextEpisode = determineActualNextEpisodeToWatch()
+            if (actualNextEpisode != null) {
+                entries.add(buildEpisodeFragmentEntry(actualNextEpisode, "Up Next"))
+            } else {
+                // Optionally, display a message like "All episodes watched"
+                // For now, just clear and show nothing or keep latest if available
+                val lastEpisodeLocal = lastEpisode
+                if (lastEpisodeLocal is JSONObject) {
+                    entries.add(buildEpisodeFragmentEntry(lastEpisodeLocal, "Latest Episode"))
                 }
-                episodeViewPager.adapter = episodePagerAdapter
+            }
+        } else {
+            val lastEpisodeLocal = lastEpisode
+            if (lastEpisodeLocal is JSONObject) {
+                entries.add(buildEpisodeFragmentEntry(lastEpisodeLocal, "Latest Episode"))
+            }
+            val nextEpisodeLocal = nextEpisode
+            if (nextEpisodeLocal is JSONObject) {
+                entries.add(buildEpisodeFragmentEntry(nextEpisodeLocal, "Next Episode"))
+            }
+        }
+
+        withContext(Dispatchers.Main) {
+            if (entries.isNotEmpty() || episodePagerAdapter.itemCount == 0) {
+                episodePagerAdapter.setFragments(entries)
+                if (episodeViewPager.adapter !== episodePagerAdapter) {
+                    episodeViewPager.adapter = episodePagerAdapter
+                }
             }
         }
     }
@@ -3436,18 +3452,22 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             }
 
             if (!isMovie) {
-                val lastEpisode = movieObject.optJSONObject("last_episode_to_air")
-                val nextEpisode = movieObject.optJSONObject("next_episode_to_air")
+                val fetchedLast = movieObject.optJSONObject("last_episode_to_air")
+                val fetchedNext = movieObject.optJSONObject("next_episode_to_air")
+                if (fetchedLast != null) {
+                    lastEpisode = fetchedLast
+                }
+                if (fetchedNext != null) {
+                    nextEpisode = fetchedNext
+                }
 
-                // Clear the adapter's fragments before adding new ones or it duplicates them.
-                episodePagerAdapter.clearFragments()
-                if (lastEpisode != null) {
-                    episodePagerAdapter.addFragment(newInstance(lastEpisode, "Latest Episode"), 0)
+                val entries = mutableListOf<Pair<String, androidx.fragment.app.Fragment>>()
+                lastEpisode?.let { entries.add(buildEpisodeFragmentEntry(it, "Latest Episode")) }
+                nextEpisode?.let { entries.add(buildEpisodeFragmentEntry(it, "Next Episode")) }
+                episodePagerAdapter.setFragments(entries)
+                if (episodeViewPager.adapter !== episodePagerAdapter) {
+                    episodeViewPager.adapter = episodePagerAdapter
                 }
-                if (nextEpisode != null) {
-                    episodePagerAdapter.addFragment(newInstance(nextEpisode, "Next Episode"), 1)
-                }
-                episodeViewPager.adapter = episodePagerAdapter
             }
 
             if (movieObject.has("tagline")) {
@@ -5391,10 +5411,10 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                     }
                 }
                 if (movieData.has("last_episode_to_air")) {
-                    lastEpisode = movieData.getJSONObject("last_episode_to_air")
+                    lastEpisode = movieData.optJSONObject("last_episode_to_air")
                 }
                 if (movieData.has("next_episode_to_air")) {
-                    nextEpisode = movieData.getJSONObject("next_episode_to_air")
+                    nextEpisode = movieData.optJSONObject("next_episode_to_air")
                 }
                 if (isMovie) {
                     val releaseDatesObject = movieData.getJSONObject("release_dates")
