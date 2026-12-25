@@ -68,4 +68,6 @@
     <color name="md_theme_surfaceContainerHigh">#272A2F</color>
     <color name="md_theme_surfaceContainerHighest">#32353A</color>
     <color name="collection_poster_foreground">#B3000000</color>
+    <color name="widget_background">@color/md_theme_surfaceContainerLow</color>
+    <color name="widget_item_background">@color/md_theme_primaryContainer</color>
 </resources>

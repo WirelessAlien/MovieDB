@@ -24,5 +24,6 @@
     <!-- Default screen margins, per the Android Design guidelines. -->
     <!-- Default screen margins, per the Android Design guidelines. -->
     <dimen name="widget_background_radius">12dp</dimen>
+    <dimen name="widget_item_radius">6dp</dimen>
     <dimen name="widget_padding">8dp</dimen>
 </resources>

@@ -60,7 +60,7 @@
             android:layout_centerVertical="true"
             style="@style/Widget.Material3.Button.IconButton"
             android:src="@drawable/ic_refresh"
-            android:tint="@color/widget_text_primary"
+            android:tint="@color/widget_accent"
             android:contentDescription="@string/refresh" />
     </RelativeLayout>
 
@@ -70,6 +70,8 @@
         android:layout_height="wrap_content"
         android:scrollbars="none"
         android:scrollIndicators="none"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="6dp"
         android:layout_below="@id/widget_headerRL" />
 
     <TextView
