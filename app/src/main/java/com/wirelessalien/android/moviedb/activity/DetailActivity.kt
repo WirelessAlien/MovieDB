@@ -2815,11 +2815,9 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         }
 
         withContext(Dispatchers.Main) {
-            if (entries.isNotEmpty() || episodePagerAdapter.itemCount == 0) {
-                episodePagerAdapter.setFragments(entries)
-                if (episodeViewPager.adapter !== episodePagerAdapter) {
-                    episodeViewPager.adapter = episodePagerAdapter
-                }
+            episodePagerAdapter.setFragments(entries)
+            if (episodeViewPager.adapter !== episodePagerAdapter) {
+                episodeViewPager.adapter = episodePagerAdapter
             }
         }
     }
@@ -4877,7 +4875,16 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         } else {
             MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE
         }
-        val hasSavedDate = databaseHelper.getMovieCursor(movieId).use { cursor ->
+        val movieFlag = if (isMovie) 1 else 0
+        val hasSavedDate = databaseHelper.readableDatabase.query(
+            MovieDatabaseHelper.TABLE_MOVIES,
+            arrayOf(dateColumn),
+            "${MovieDatabaseHelper.COLUMN_MOVIES_ID}=? AND ${MovieDatabaseHelper.COLUMN_MOVIE}=?",
+            arrayOf(movieId.toString(), movieFlag.toString()),
+            null,
+            null,
+            null
+        ).use { cursor ->
             if (cursor.moveToFirst()) {
                 val colIndex = cursor.getColumnIndexOrThrow(dateColumn)
                 !cursor.isNull(colIndex) && cursor.getString(colIndex).isNotBlank()

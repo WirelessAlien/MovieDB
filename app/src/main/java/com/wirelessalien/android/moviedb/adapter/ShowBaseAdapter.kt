@@ -237,20 +237,16 @@ class ShowBaseAdapter(
                     val startDate = showData.optString(MovieDatabaseHelper.COLUMN_PERSONAL_START_DATE, "")
                     if (startDate.isNotBlank() && startDate != "null") {
                         startDate
-                    } else if (showData.has(KEY_DATE_MOVIE)) {
-                        showData.optString(KEY_DATE_MOVIE)
                     } else {
-                        showData.optString(KEY_DATE_SERIES)
+                        context.getString(R.string.start_date_unknown)
                     }
                 }
                 currentSortMode == "finish_date_order" -> {
                     val finishDate = showData.optString(MovieDatabaseHelper.COLUMN_PERSONAL_FINISH_DATE, "")
                     if (finishDate.isNotBlank() && finishDate != "null") {
                         finishDate
-                    } else if (showData.has(KEY_DATE_MOVIE)) {
-                        showData.optString(KEY_DATE_MOVIE)
                     } else {
-                        showData.optString(KEY_DATE_SERIES)
+                        context.getString(R.string.finish_date_unknown)
                     }
                 }
                 showData.has(KEY_DATE_MOVIE) -> showData.optString(KEY_DATE_MOVIE)
