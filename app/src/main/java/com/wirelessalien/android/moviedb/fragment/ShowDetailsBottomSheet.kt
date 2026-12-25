@@ -22,6 +22,7 @@ package com.wirelessalien.android.moviedb.fragment
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -32,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.squareup.picasso.Picasso
 import com.wirelessalien.android.moviedb.R
@@ -155,9 +157,14 @@ class ShowDetailsBottomSheet : BottomSheetDialogFragment() {
             binding.bottomSheetOverviewText.text = overview
 
             if (!posterPath.isNullOrEmpty() && posterPath != "null") {
+                val placeholderColor = MaterialColors.getColor(
+                    requireContext(),
+                    com.google.android.material.R.attr.colorOnPrimary,
+                    ContextCompat.getColor(requireContext(), R.color.md_theme_onPrimary)
+                )
                 Picasso.get()
                     .load("https://image.tmdb.org/t/p/w342$posterPath")
-                    .placeholder(R.color.md_theme_onPrimary)
+                    .placeholder(ColorDrawable(placeholderColor))
                     .error(R.drawable.ic_broken_image)
                     .into(binding.bottomSheetPosterImage)
             } else {

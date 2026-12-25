@@ -22,6 +22,7 @@ package com.wirelessalien.android.moviedb.adapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -29,9 +30,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.PopupWindow
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.flexbox.AlignItems
 import com.google.android.flexbox.FlexboxLayoutManager
+import com.google.android.material.color.MaterialColors
 import com.squareup.picasso.Picasso
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.data.MovieImage
@@ -64,9 +67,14 @@ class MovieImageAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val imageSize = if (imageType == "posters") "w185" else "w300"
         val imageUrl = "https://image.tmdb.org/t/p/$imageSize" + movieImages[position].getFilePath()
+        val placeholderColor = MaterialColors.getColor(
+            context,
+            com.google.android.material.R.attr.colorOutline,
+            ContextCompat.getColor(context, R.color.md_theme_outline)
+        )
         Picasso.get()
             .load(imageUrl)
-            .placeholder(R.color.md_theme_outline)
+            .placeholder(ColorDrawable(placeholderColor))
             .into(holder.imageView)
         val lp = holder.imageView.layoutParams
         if (lp is FlexboxLayoutManager.LayoutParams) {

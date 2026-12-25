@@ -34,6 +34,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.children
 import androidx.preference.PreferenceManager
@@ -42,6 +43,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
+import com.google.android.material.color.MaterialColors
 import com.squareup.picasso.Picasso
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.activity.DetailActivity
@@ -151,7 +153,13 @@ class ShowProgressTraktAdapter(
             holder.showImage.setImageDrawable(null)
 
             if (posterPath == "null") {
-                holder.showImage.setBackgroundColor(ResourcesCompat.getColor(context.resources, R.color.md_theme_outline, null))
+                holder.showImage.setBackgroundColor(
+                    MaterialColors.getColor(
+                        context,
+                        com.google.android.material.R.attr.colorOutline,
+                        ContextCompat.getColor(context, R.color.md_theme_outline)
+                    )
+                )
             } else {
                 Picasso.get().load("https://image.tmdb.org/t/p/$imageSize$posterPath").into(holder.showImage)
             }

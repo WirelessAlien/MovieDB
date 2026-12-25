@@ -50,6 +50,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.squareup.picasso.Picasso
@@ -263,32 +264,31 @@ class CastActivity : BaseActivity() {
                     }
 
                     override fun onBitmapFailed(e: Exception, errorDrawable: Drawable?) {
-                        val fallbackDrawable = errorDrawable ?: ContextCompat.getColor(
+                        val surfaceColor = MaterialColors.getColor(
                             context,
-                            R.color.md_theme_surface
+                            com.google.android.material.R.attr.colorSurface,
+                            ContextCompat.getColor(context, R.color.md_theme_surface)
                         )
+                        val fallbackDrawable = errorDrawable ?: surfaceColor
 
-                        binding.actorImage.setBackgroundColor(
-                            ContextCompat.getColor(
-                                context,
-                                R.color.md_theme_surface
-                            )
-                        )
+                        binding.actorImage.setBackgroundColor(surfaceColor)
                         binding.actorImage.setBackgroundColor(fallbackDrawable as Int)
                     }
 
                     override fun onPrepareLoad(placeHolderDrawable: Drawable?) {
-                        // Ensure placeHolderDrawable is not null
-                        placeHolderDrawable ?: ContextCompat.getColor(
+                        val outlineColor = MaterialColors.getColor(
                             context,
-                            R.color.md_theme_outline
+                            com.google.android.material.R.attr.colorOutline,
+                            ContextCompat.getColor(context, R.color.md_theme_outline)
                         )
-                        binding.actorImage.setBackgroundColor(
-                            ContextCompat.getColor(
-                                context,
-                                R.color.md_theme_surface
-                            )
+                        val surfaceColor = MaterialColors.getColor(
+                            context,
+                            com.google.android.material.R.attr.colorSurface,
+                            ContextCompat.getColor(context, R.color.md_theme_surface)
                         )
+                        // Ensure placeHolderDrawable is not null
+                        placeHolderDrawable ?: outlineColor
+                        binding.actorImage.setBackgroundColor(surfaceColor)
                     }
                 }
                 Picasso.get().load(imageUrl).into(target)
