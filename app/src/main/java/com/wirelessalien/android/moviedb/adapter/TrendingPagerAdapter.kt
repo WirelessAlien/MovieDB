@@ -122,24 +122,24 @@ class TrendingPagerAdapter(private val mShowArrayList: ArrayList<JSONObject>?) :
                                 com.google.android.material.R.attr.colorSurface,
                                 ContextCompat.getColor(context, R.color.md_theme_surface)
                             )
-                            val fallbackDrawable = errorDrawable ?: surfaceColor
-                            holder.binding.movieImage.setBackgroundColor(surfaceColor)
-                            holder.binding.movieImage.setBackgroundColor(fallbackDrawable as Int)
+                            if (errorDrawable != null) {
+                                holder.binding.movieImage.setImageDrawable(errorDrawable)
+                            } else {
+                                holder.binding.movieImage.setBackgroundColor(surfaceColor)
+                            }
                         }
 
                         override fun onPrepareLoad(placeHolderDrawable: Drawable?) {
-                            val outlineColor = MaterialColors.getColor(
-                                context,
-                                com.google.android.material.R.attr.colorOutline,
-                                ContextCompat.getColor(context, R.color.md_theme_outline)
-                            )
                             val surfaceColor = MaterialColors.getColor(
                                 context,
                                 com.google.android.material.R.attr.colorSurface,
                                 ContextCompat.getColor(context, R.color.md_theme_surface)
                             )
-                            placeHolderDrawable ?: outlineColor
-                            holder.binding.movieImage.setBackgroundColor(surfaceColor)
+                            if (placeHolderDrawable != null) {
+                                holder.binding.movieImage.setImageDrawable(placeHolderDrawable)
+                            } else {
+                                holder.binding.movieImage.setBackgroundColor(surfaceColor)
+                            }
                         }
                     }
                     Picasso.get().load(imageUrl).into(holder.target)

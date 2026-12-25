@@ -959,7 +959,9 @@ public class FilterActivity extends AppCompatActivity {
 
         // If any genres were excluded last time, select them as excluded in advance.
         if (withoutGenres != null) {
-            withoutGenres.removeAll(withGenres);
+            if (withGenres != null) {
+                withoutGenres.removeAll(withGenres);
+            }
             for (int i = 0; i < withoutGenres.size(); i++) {
                 int id = withoutGenres.get(i);
 
@@ -983,7 +985,9 @@ public class FilterActivity extends AppCompatActivity {
 
         // If any tags were excluded last time
         if (withoutTags != null) {
-            withoutTags.removeAll(withTags);
+            if (withTags != null) {
+                withoutTags.removeAll(withTags);
+            }
             ChipGroup tagsChipGroup = findViewById(R.id.tagButtons);
             for (String tag : withoutTags) {
                 Chip tagChip = tagsChipGroup.findViewWithTag(tag);

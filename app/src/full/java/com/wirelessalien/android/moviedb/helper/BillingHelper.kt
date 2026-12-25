@@ -124,19 +124,12 @@ class BillingHelper(
         val lastCheckTime = prefs.getLong(KEY_LAST_CHECK_TIME, 0)
 
         val isCacheValid = System.currentTimeMillis() - lastCheckTime < CACHE_VALIDITY_MILLIS
-
         if (!isCacheValid) return PurchaseStatus.Error
 
-
-
         return if (hasLifetime || hasSubscription) {
-
             PurchaseStatus.Purchased(hasLifetime, hasSubscription)
-
         } else {
-
             PurchaseStatus.NotPurchased
-
         }
     }
 

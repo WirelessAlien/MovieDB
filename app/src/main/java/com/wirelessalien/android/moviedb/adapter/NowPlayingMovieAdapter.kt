@@ -36,7 +36,6 @@ import com.wirelessalien.android.moviedb.activity.DetailActivity
 import com.wirelessalien.android.moviedb.databinding.HomeCardOneBinding
 import com.wirelessalien.android.moviedb.fragment.ShowDetailsBottomSheet
 import com.wirelessalien.android.moviedb.helper.MediaBadgeHelper
-import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
 import org.json.JSONException
 import org.json.JSONObject
 import java.text.ParseException
