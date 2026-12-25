@@ -23,8 +23,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:theme="@style/AppTheme"
-    android:padding="8dp">
+    android:clipToOutline="true"
+    android:theme="@style/Theme.ShowCase.AppWidget"
+    android:padding="@dimen/widget_padding">
 
     <RelativeLayout
         android:id="@+id/widget_headerRL"
@@ -37,6 +38,7 @@
             android:layout_height="wrap_content"
             style="@style/Widget.Material3.Button.IconButton"
             android:src="@drawable/ic_app_icon"
+            android:tint="@color/widget_accent"
             android:contentDescription="@string/app_name" />
 
         <TextView
@@ -46,6 +48,7 @@
             android:layout_centerVertical="true"
             android:layout_toEndOf="@id/widget_header_button"
             android:text="@string/up_next"
+            android:textColor="@color/widget_text_primary"
             android:textStyle="bold"
             android:textSize="20sp" />
 
@@ -57,6 +60,7 @@
             android:layout_centerVertical="true"
             style="@style/Widget.Material3.Button.IconButton"
             android:src="@drawable/ic_refresh"
+            android:tint="@color/widget_text_primary"
             android:contentDescription="@string/refresh" />
     </RelativeLayout>
 
@@ -74,6 +78,7 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:text="@string/no_up_next_shows"
+        android:textColor="@color/widget_text_secondary"
         android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
         android:visibility="gone" />
 </RelativeLayout>

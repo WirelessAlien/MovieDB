@@ -71,4 +71,8 @@
     <color name="md_theme_surfaceContainerHigh">#E6E8EE</color>
     <color name="md_theme_surfaceContainerHighest">#E1E2E8</color>
     <color name="collection_poster_foreground">#B3FFFFFF</color>
+    <color name="widget_background">@color/md_theme_surface</color>
+    <color name="widget_text_primary">@color/md_theme_onSurface</color>
+    <color name="widget_text_secondary">@color/md_theme_onSurfaceVariant</color>
+    <color name="widget_accent">@color/md_theme_primary</color>
 </resources>
