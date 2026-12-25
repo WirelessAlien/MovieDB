@@ -24,7 +24,7 @@
     android:updatePeriodMillis="0"
     android:previewImage="@drawable/upcoming_widget"
     android:initialLayout="@layout/widget_upcoming"
-    android:previewLayout="@layout/widget_upcoming"
+    android:previewLayout="@layout/widget_upcoming_preview"
     android:description="@string/upcoming_widget_description"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen">
