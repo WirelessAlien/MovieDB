@@ -22,7 +22,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
-    android:padding="8dp"
+    android:background="@drawable/widget_item_background"
+    android:padding="10dp"
     android:theme="@style/Theme.ShowCase.AppWidget"
     android:gravity="center_vertical">
 
