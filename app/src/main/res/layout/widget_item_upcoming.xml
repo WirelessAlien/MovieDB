@@ -22,7 +22,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:theme="@style/AppTheme"
+    android:theme="@style/Theme.ShowCase.AppWidget"
     android:padding="8dp">
 
     <TextView
@@ -31,6 +31,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:text="Item Title"
+        android:textColor="@color/widget_text_primary"
         android:textAppearance="?android:attr/textAppearanceMedium"
         android:textStyle="bold" />
 
@@ -42,6 +43,7 @@
         android:maxLines="1"
         android:textSize="16sp"
         android:text="Season 1, Episode 1: Episode Name"
+        android:textColor="@color/widget_text_secondary"
         android:textAppearance="?android:attr/textAppearanceSmall"/>
 
     <LinearLayout
@@ -54,7 +56,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Date"
-            android:alpha="0.8"/>
+            android:textColor="@color/widget_text_secondary"/>
 
         <TextView
             android:id="@+id/widget_item_release_time"
@@ -62,6 +64,6 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="5dp"
             android:text="Time"
-            android:alpha="0.8"/>
+            android:textColor="@color/widget_text_secondary"/>
     </LinearLayout>
 </LinearLayout>

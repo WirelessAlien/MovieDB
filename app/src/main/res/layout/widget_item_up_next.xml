@@ -23,7 +23,7 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:padding="8dp"
-    android:theme="@style/AppTheme"
+    android:theme="@style/Theme.ShowCase.AppWidget"
     android:gravity="center_vertical">
 
     <LinearLayout
@@ -39,6 +39,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Item Title"
+            android:textColor="@color/widget_text_primary"
             android:textAppearance="?android:attr/textAppearanceMedium"
             android:textStyle="bold" />
 
@@ -49,6 +50,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="S01E01"
+            android:textColor="@color/widget_text_secondary"
             android:textAppearance="?android:attr/textAppearanceSmall"/>
 
     </LinearLayout>
@@ -58,6 +60,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:src="@drawable/ic_done_2"
+        android:tint="@color/widget_accent"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/mark_as_watched" />
 
