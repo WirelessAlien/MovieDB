@@ -25,24 +25,54 @@ import androidx.viewpager2.adapter.FragmentStateAdapter
 
 class EpisodePagerAdapter(fragmentActivity: FragmentActivity) :
     FragmentStateAdapter(fragmentActivity) {
-    private val fragmentList: MutableList<Fragment> = ArrayList()
+    private data class EpisodeItem(val id: Long, val key: String?, val fragment: Fragment)
+
+    private val items: MutableList<EpisodeItem> = ArrayList()
+    private var nextId = 0L
+
     override fun createFragment(position: Int): Fragment {
-        return fragmentList[position]
+        return items[position].fragment
     }
 
     override fun getItemCount(): Int {
-        return fragmentList.size
+        return items.size
+    }
+
+    override fun getItemId(position: Int): Long {
+        return items[position].id
+    }
+
+    override fun containsItem(itemId: Long): Boolean {
+        return items.any { it.id == itemId }
+    }
+
+    fun setFragments(entries: List<Pair<String, Fragment>>) {
+        if (items.size == entries.size && items.indices.all { items[it].key == entries[it].first }) {
+            return
+        }
+        val existingIds = items.mapNotNull { item ->
+            item.key?.let { it to item.id }
+        }.toMap()
+        items.clear()
+        entries.forEach { (key, fragment) ->
+            val id = existingIds[key] ?: nextId++
+            items.add(EpisodeItem(id, key, fragment))
+        }
+        notifyDataSetChanged()
     }
 
     fun addFragment(fragment: Fragment, position: Int) {
-        if (position < 0 || position > fragmentList.size) {
-            fragmentList.add(fragment)
+        val entry = EpisodeItem(nextId++, null, fragment)
+        if (position < 0 || position > items.size) {
+            items.add(entry)
         } else {
-            fragmentList.add(position, fragment)
+            items.add(position, entry)
         }
+        notifyDataSetChanged()
     }
 
     fun clearFragments() {
-        fragmentList.clear()
+        items.clear()
+        notifyDataSetChanged()
     }
 }
