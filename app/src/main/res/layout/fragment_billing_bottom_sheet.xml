@@ -80,8 +80,9 @@
 
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/chip_group_one_time_tiers"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
                     android:layout_marginBottom="16dp"
                     android:visibility="gone"
                     app:chipSpacingHorizontal="8dp"
