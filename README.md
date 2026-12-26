@@ -17,6 +17,9 @@
   <a href="https://github.com/WirelessAlien/MovieDB/releases/latest">
     <img src="https://img.shields.io/github/v/release/WirelessAlien/MovieDB?label=GitHub" alt="GitHub release"/>
   </a>
+  <a href="https://play.google.com/store/apps/details?id=com.wirelessalien.android.moviedb.full">
+    <img src="https://img.shields.io/badge/Play%20Store-Download-black?logo=googleplay" alt="Play Store"/>
+  </a>
   <a href="https://www.gnu.org/licenses/gpl-3.0.txt">
     <img src="https://img.shields.io/github/license/WirelessAlien/MovieDB" alt="License"/>
   </a>
