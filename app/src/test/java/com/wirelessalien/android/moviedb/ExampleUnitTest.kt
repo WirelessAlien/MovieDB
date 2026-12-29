@@ -18,40 +18,19 @@
  *     along with "ShowCase".  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.wirelessalien.android.moviedb.data;
+package com.wirelessalien.android.moviedb
 
-public class CategoryDTO {
-    private String name;
-    private String tag;
-    private boolean isChecked;
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
-    public CategoryDTO(String name, String tag, boolean isChecked) {
-        this.name = name;
-        this.tag = tag;
-        this.isChecked = isChecked;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getTag() {
-        return tag;
-    }
-
-    public void setTag(String tag) {
-        this.tag = tag;
-    }
-
-    public boolean isChecked() {
-        return isChecked;
-    }
-
-    public void setChecked(boolean checked) {
-        isChecked = checked;
+/**
+ * Example local unit test, which will execute on the development machine (host).
+ *
+ * @see [Testing documentation](http://d.android.com/tools/testing)
+ */
+class ExampleUnitTest {
+    @Test
+    fun addition_isCorrect() {
+        assertEquals(4, 2 + 2)
     }
 }
