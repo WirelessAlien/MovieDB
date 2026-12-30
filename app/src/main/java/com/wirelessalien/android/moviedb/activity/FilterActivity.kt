@@ -22,7 +22,6 @@ package com.wirelessalien.android.moviedb.activity
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
@@ -65,18 +64,14 @@ import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.adapter.CategoryAdapter
 import com.wirelessalien.android.moviedb.data.CategoryDTO
 import com.wirelessalien.android.moviedb.helper.ConfigHelper
+import com.wirelessalien.android.moviedb.helper.CrashHelper
 import com.wirelessalien.android.moviedb.helper.MovieDatabaseHelper
 import com.wirelessalien.android.moviedb.helper.ThemeHelper
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.BufferedReader
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
 import java.io.InputStreamReader
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.ParseException
@@ -84,6 +79,7 @@ import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * This class handles all the different sorting and filtering on the shows.
@@ -123,8 +119,6 @@ class FilterActivity : AppCompatActivity() {
         const val FILTER_COUNTRY_AND_LOGIC = "filter_country_and_logic"
         const val FILTER_WATCH_PROVIDERS = "filter_watch_providers"
         const val FILTER_WATCH_PROVIDER_LOGIC = "filter_watch_provider_logic"
-
-        private var crashHandlerInstalled = false
 
         /**
          * Uses Integer.parseInt on all characters in the string (except for splitArg).
@@ -188,44 +182,7 @@ class FilterActivity : AppCompatActivity() {
             prefsName = customPrefsName
         }
 
-        if (!crashHandlerInstalled) {
-            crashHandlerInstalled = true
-            val appContext = applicationContext
-            val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-                val crashLog = StringWriter()
-                val printWriter = PrintWriter(crashLog)
-                throwable.printStackTrace(printWriter)
-
-                val osVersion = android.os.Build.VERSION.RELEASE
-                var appVersion: String? = ""
-                try {
-                    appVersion = appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-                } catch (e: PackageManager.NameNotFoundException) {
-                    e.printStackTrace()
-                }
-
-                printWriter.write("\nDevice OS Version: $osVersion")
-                printWriter.write("\nApp Version: $appVersion")
-                printWriter.close()
-
-                try {
-                    val fileName = "Crash_Log.txt"
-                    val targetFile = File(appContext.filesDir, fileName)
-                    val fileOutputStream = FileOutputStream(targetFile, true)
-                    fileOutputStream.write((crashLog.toString() + "\n").toByteArray())
-                    fileOutputStream.close()
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                }
-
-                if (previousHandler != null) {
-                    previousHandler.uncaughtException(thread, throwable)
-                } else {
-                    android.os.Process.killProcess(android.os.Process.myPid())
-                }
-            }
-        }
+        CrashHelper.setDefaultUncaughtExceptionHandler(applicationContext)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -253,7 +210,12 @@ class FilterActivity : AppCompatActivity() {
                     viewHolder: RecyclerView.ViewHolder,
                     target: RecyclerView.ViewHolder
                 ): Boolean {
-                    categoryAdapter?.onItemMove(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
+                    val fromPosition = viewHolder.bindingAdapterPosition
+                    val toPosition = target.bindingAdapterPosition
+                    if (fromPosition == RecyclerView.NO_POSITION || toPosition == RecyclerView.NO_POSITION) {
+                        return false
+                    }
+                    categoryAdapter?.onItemMove(fromPosition, toPosition)
                     return true
                 }
 
@@ -422,8 +384,14 @@ class FilterActivity : AppCompatActivity() {
         var connection: HttpURLConnection? = null
         return try {
             val url = URL(urlString)
-            connection = url.openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 15_000
+            }
+            if (connection.responseCode !in 200..299) {
+                return null
+            }
             BufferedReader(InputStreamReader(connection.inputStream)).use { reader ->
                 reader.readText()
             }
@@ -439,6 +407,7 @@ class FilterActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val apiKey = ConfigHelper.getConfigValue(applicationContext, "api_key")
+                if (apiKey.isNullOrBlank()) return@withContext null
                 fetchJson("https://api.themoviedb.org/3/configuration/countries?api_key=$apiKey")
             }
 
@@ -570,6 +539,7 @@ class FilterActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val apiKey = ConfigHelper.getConfigValue(applicationContext, "api_key")
+                if (apiKey.isNullOrBlank()) return@withContext null
                 val region = Locale.getDefault().country
                 val endpoint = if (mode != null && mode == "tv") "tv" else "movie"
                 fetchJson("https://api.themoviedb.org/3/watch/providers/$endpoint?api_key=$apiKey&watch_region=$region")
@@ -913,6 +883,9 @@ class FilterActivity : AppCompatActivity() {
                 findViewById(R.id.twoDatesCheckBox)
             }
             checkBox.isChecked = true
+            if (checkBox.id == R.id.twoDatesCheckBox) {
+                findViewById<TableLayout>(R.id.dateDetailsLayout).visibility = View.VISIBLE
+            }
         }
 
         // Retrieve the starting date (if any).
@@ -1074,7 +1047,9 @@ class FilterActivity : AppCompatActivity() {
 
         val datePicker = builder.build()
         datePicker.addOnPositiveButtonClickListener { selection ->
-            val simpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val simpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
             val dateFormat = simpleDateFormat.format(Date(selection))
 
             if (view.tag == "start_date") {
@@ -1094,7 +1069,9 @@ class FilterActivity : AppCompatActivity() {
     }
 
     private fun parseDateToMillis(date: String): Long {
-        val simpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val simpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
         return try {
             val parsedDate = simpleDateFormat.parse(date)
             parsedDate?.time ?: 0L
