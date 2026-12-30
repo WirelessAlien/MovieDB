@@ -25,4 +25,5 @@
     <locale android:name="fr"/>
     <locale android:name="de"/>
     <locale android:name="ru"/>
+    <locale android:name="vi-VN"/>
 </locale-config>

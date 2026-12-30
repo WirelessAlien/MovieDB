@@ -24,6 +24,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.database.Cursor
+import android.text.format.DateFormat
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -410,7 +411,7 @@ class UpcomingRemoteViewsFactory(
                 isSameDay(releaseCalendar, todayCalendar) -> context.getString(R.string.today)
                 isSameDay(releaseCalendar, tomorrowCalendar) -> context.getString(R.string.tomorrow)
                 else -> {
-                    val monthDayFormat = SimpleDateFormat("MMMM d", Locale.getDefault())
+                    val monthDayFormat = SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMd"), Locale.getDefault())
                     monthDayFormat.format(releaseDate)
                 }
             }
