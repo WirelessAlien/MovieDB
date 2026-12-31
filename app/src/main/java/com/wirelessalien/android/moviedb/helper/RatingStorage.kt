@@ -51,15 +51,15 @@ object RatingStorage {
 
     /**
      * Parses either a legacy 0..10 rating (e.g. "7.9", "7.900000095367432", "8")
-     * or an integer 11..100 scaled rating (e.g. "79", "100") into a 0..100 integer.
-     * Integers in 0..10 are interpreted on the 0..10 scale to match CSV import headers.
+     * or a scaled value > 10.0 (e.g. "79", "75.0", "100") into a 0..100 integer.
+     * Values in 0..10 are interpreted on the 0..10 scale to match CSV import headers.
      */
     fun parseToStoredInt(raw: String?): Int? {
         if (raw.isNullOrBlank()) return null
         val normalized = raw.trim().replace(',', '.')
         val num = normalized.toDoubleOrNull() ?: return null
         if (!num.isFinite() || num < 0.0) return null
-        return if (normalized.contains('.') || num <= 10.0) {
+        return if (num <= 10.0) {
             toStoredInt(num)
         } else {
             num.roundToInt().coerceIn(MIN_RATING_INT, MAX_RATING_INT)

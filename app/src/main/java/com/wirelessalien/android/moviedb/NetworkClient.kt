@@ -11,18 +11,28 @@ import java.net.UnknownHostException
 object NetworkClient {
 
     private var _client: OkHttpClient? = null
+    private var _cache: okhttp3.Cache? = null
 
     val client: OkHttpClient
         get() = _client ?: throw IllegalStateException("NetworkClient must be initialized first")
 
+    @Synchronized
     fun init(context: Context) {
         if (_client == null) {
-            _client = buildClient(context)
+            _client = buildClient(context.applicationContext)
         }
     }
 
+    @Synchronized
     fun rebuild(context: Context, newCustomDnsEnabled: Boolean? = null, newCustomDnsUrl: String? = null) {
-        _client = buildClient(context, newCustomDnsEnabled, newCustomDnsUrl)
+        _client = buildClient(context.applicationContext, newCustomDnsEnabled, newCustomDnsUrl)
+    }
+
+    private fun getOrCreateCache(context: Context): okhttp3.Cache {
+        return _cache ?: okhttp3.Cache(
+            java.io.File(context.cacheDir, "okhttpcache"),
+            10 * 1024 * 1024
+        ).also { _cache = it }
     }
 
     private fun buildClient(context: Context, customEnabled: Boolean? = null, customUrl: String? = null): OkHttpClient {
@@ -30,10 +40,7 @@ object NetworkClient {
         val customDnsEnabled = customEnabled ?: prefs.getBoolean("key_custom_dns_enabled", false)
         val customDnsUrl = customUrl ?: prefs.getString("key_custom_dns_url", "https://1.1.1.1/dns-query") ?: "https://1.1.1.1/dns-query"
 
-        // Close previous cache if it exists to prevent leaks
-        _client?.cache?.close()
-
-        val appCache = okhttp3.Cache(java.io.File(context.cacheDir, "okhttpcache"), 10 * 1024 * 1024)
+        val appCache = getOrCreateCache(context)
 
         if (customDnsEnabled) {
             val bootstrapClient = OkHttpClient.Builder()

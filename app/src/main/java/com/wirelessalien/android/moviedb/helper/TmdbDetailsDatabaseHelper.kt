@@ -95,6 +95,12 @@ class TmdbDetailsDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DA
             if (!values.containsKey(COL_POSTER_PATH)) values.put(COL_POSTER_PATH, posterPath)
             if (!values.containsKey(SEASONS_EPISODE_SHOW_TMDB)) values.put(SEASONS_EPISODE_SHOW_TMDB, seasonEpisode)
             db.insert(TABLE_TMDB_DETAILS, null, values)
+        } else if (updatedRows > 1) {
+            db.delete(
+                TABLE_TMDB_DETAILS,
+                "$COL_TMDB_ID = ? AND $COL_TYPE = ? AND $COL_ID != (SELECT MIN($COL_ID) FROM $TABLE_TMDB_DETAILS WHERE $COL_TMDB_ID = ? AND $COL_TYPE = ?)",
+                arrayOf(tmdbId.toString(), type, tmdbId.toString(), type)
+            )
         }
     }
 

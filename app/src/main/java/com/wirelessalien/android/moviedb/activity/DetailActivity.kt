@@ -3137,7 +3137,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             databaseHelper.onCreate(database)
 
             // Retrieve and present saved data of the show.
-            val cursor = databaseHelper.getMovieCursor(movieId)
+            val cursor = databaseHelper.getMovieCursor(movieId, isMovie)
             try {
                 if (cursor.count > 0) {
                 cursor.moveToFirst()
@@ -3697,7 +3697,8 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                         binding.toolbar.setBackgroundColor(Color.TRANSPARENT)
                         binding.collapsingToolbar.setContentScrimColor(mutedColor)
                         binding.collapsingToolbar.setCollapsedTitleTextColor(onMutedColor)
-                        binding.collapsingToolbar.setExpandedTitleColor(onMutedColor)
+                        binding.toolbar.setNavigationIconTint(onMutedColor)
+                        binding.toolbar.overflowIcon?.mutate()?.setTint(onMutedColor)
                         binding.showRating.backgroundTintList = colorStateList
                         listOf(
                             binding.allEpisodeBtn,
@@ -3877,7 +3878,12 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                         com.wirelessalien.android.moviedb.helper.RatingStorage.toStoredInt(value)
                     )
                     database = databaseHelper.writableDatabase
-                    database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
+                    database.update(
+                        MovieDatabaseHelper.TABLE_MOVIES,
+                        showValues,
+                        "${MovieDatabaseHelper.COLUMN_MOVIES_ID} = ? AND ${MovieDatabaseHelper.COLUMN_MOVIE} = ?",
+                        arrayOf(movieId.toString(), if (isMovie) "1" else "0")
+                    )
 
                     // Update the view
                     val localizedTen = String.format(Locale.getDefault(), "%.1f", 10.0f)
