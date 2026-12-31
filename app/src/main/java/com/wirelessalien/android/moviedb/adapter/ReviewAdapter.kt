@@ -30,6 +30,7 @@ import com.squareup.picasso.Picasso
 import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.databinding.ReviewItemBinding
 import org.json.JSONObject
+import java.text.DateFormat
 import java.util.Locale
 
 class ReviewAdapter :
@@ -63,7 +64,7 @@ class ReviewAdapter :
 
             val dateString = review.optString("created_at")
             try {
-                val outputFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                val outputFormat = DateFormat.getDateInstance(DateFormat.DEFAULT, Locale.getDefault())
                 var date = try {
                     val inputFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.getDefault())
                     inputFormat.parse(dateString)

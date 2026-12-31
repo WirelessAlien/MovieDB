@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="backup_frequency_entries">
+        <item>15 phút</item>
+        <item>30 phút</item>
+        <item>1 giờ</item>
+        <item>6 giờ</item>
+        <item>12 giờ</item>
+        <item>1 ngày</item>
+        <item>1 tuần</item>
+        <item>1 tháng</item>
+    </string-array>
+    <string-array name="backup_frequency_entries_drive">
+        <item>1 ngày</item>
+        <item>1 tuần</item>
+        <item>1 tháng</item>
+    </string-array>
+    <string-array name="backup_file_type_entries">
+        <item>DB</item>
+        <item>JSON</item>
+        <item>CSV (phim lẻ và phim bộ)</item>
+        <item>CSV (tất cả dữ liệu)</item>
+        <item>ZIP (toàn bộ dữ liệu app)</item>
+    </string-array>
+    <string-array name="chips_entries">
+        <item>Phát</item>
+        <item>Trailer</item>
+        <item>Video</item>
+        <item>Tìm kiếm</item>
+        <item>Phòng vé</item>
+        <item>IMDb</item>
+        <item>Rotten Tomatoes</item>
+        <item>Metacritic</item>
+    </string-array>
+</resources>

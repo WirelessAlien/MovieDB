@@ -297,7 +297,7 @@ class WrappedPagerAdapter(
                 val totalHours = Math.round((data.totalMovies * 2) + (data.totalEpisodes * 0.75)).toInt()
                 b.tvSummaryWatchTime.text = context.getString(R.string.wrapped_summary_hours_format, totalHours)
                 b.tvSummaryBreakdown.text = context.getString(R.string.wrapped_summary_breakdown_format, data.totalMovies, data.totalShows)
-                b.tvSummaryPeakMonth.text = data.peakMonth.take(3)
+                b.tvSummaryPeakMonth.text = java.text.DateFormatSymbols(Locale.getDefault()).shortMonths[data.peakMonthIndex]
 
                 val topItem = data.topRatedTitleIds.firstOrNull()
                 if (topItem != null) {

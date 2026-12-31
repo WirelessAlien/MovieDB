@@ -28,6 +28,7 @@ import com.wirelessalien.android.moviedb.R
 import com.wirelessalien.android.moviedb.activity.ListItemActivityTkt
 import com.wirelessalien.android.moviedb.databinding.ListTktItemBinding
 import org.json.JSONObject
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -96,7 +97,7 @@ class ListAdapterTkt(
             utcFormat.timeZone = TimeZone.getTimeZone("UTC")
 
             val date = utcFormat.parse(utcDate)
-            val localFormat = SimpleDateFormat("MMM dd, yyyy h:mm a", Locale.getDefault())
+            val localFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
             localFormat.timeZone = TimeZone.getDefault()
 
             binding.updatedAt.text = itemView.context.getString(

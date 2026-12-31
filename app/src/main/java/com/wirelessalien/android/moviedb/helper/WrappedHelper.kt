@@ -21,6 +21,7 @@
 package com.wirelessalien.android.moviedb.helper
 
 import android.content.Context
+import android.text.format.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -74,7 +75,7 @@ class WrappedHelper(private val context: Context) {
     private val standardFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         isLenient = false
     }
-    private val displayFormat = SimpleDateFormat("MMM d", Locale.getDefault())
+    private val displayFormat = SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMd"), Locale.getDefault())
 
     fun calculateWrappedData(year: Int): WrappedData? {
         try {
