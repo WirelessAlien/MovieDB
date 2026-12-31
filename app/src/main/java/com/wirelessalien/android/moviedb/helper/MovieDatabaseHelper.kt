@@ -248,10 +248,17 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
             // Write data rows
             while (cursor.moveToNext()) {
                 val row = (0 until cursor.columnCount).joinToString(",") { colIndex ->
+                    val colName = cursor.getColumnName(colIndex)
                     val value = when (cursor.getType(colIndex)) {
                         Cursor.FIELD_TYPE_NULL -> ""
-                        Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(colIndex).toString()
-                        Cursor.FIELD_TYPE_FLOAT -> "%.1f".format(cursor.getDouble(colIndex))
+                        Cursor.FIELD_TYPE_INTEGER -> {
+                            if (colName == "rating" || colName == "episode_rating") {
+                                RatingStorage.formatForCsv(cursor.getInt(colIndex))
+                            } else {
+                                cursor.getLong(colIndex).toString()
+                            }
+                        }
+                        Cursor.FIELD_TYPE_FLOAT -> RatingStorage.formatDoubleForCsv(cursor.getDouble(colIndex))
                         Cursor.FIELD_TYPE_STRING -> {
                             val str = cursor.getString(colIndex)
                             if (str.contains(",") || str.contains("\"") || str.contains("\n")) {
@@ -787,7 +794,9 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                             put(COLUMN_MOVIE, isMovieVal)
 
                             // Optional fields
-                            values.getOrNull(csvColumns.indexOf("rating"))?.toDoubleOrNull()?.let {
+                            values.getOrNull(csvColumns.indexOf("rating"))?.let {
+                                RatingStorage.parseToStoredInt(it)
+                            }?.let {
                                 put(COLUMN_PERSONAL_RATING, it)
                             }
                             values.getOrNull(csvColumns.indexOf("release_date"))?.let {
@@ -827,7 +836,9 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                                     put(COLUMN_MOVIES_ID, movieId)
                                     put(COLUMN_SEASON_NUMBER, seasonNum)
                                     put(COLUMN_EPISODE_NUMBER, episodeNum)
-                                    values.getOrNull(csvColumns.indexOf("episode_rating"))?.toDoubleOrNull()?.let {
+                                    values.getOrNull(csvColumns.indexOf("episode_rating"))?.let {
+                                        RatingStorage.parseToStoredInt(it)
+                                    }?.let {
                                         put(COLUMN_EPISODE_RATING, it)
                                     }
                                     values.getOrNull(csvColumns.indexOf("episode_watch_date"))?.let {
@@ -865,7 +876,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         val DATABASE_CREATE = ("CREATE TABLE IF NOT EXISTS " +
                 TABLE_MOVIES + "(" + COLUMN_ID + " integer primary key autoincrement, " +
                 COLUMN_MOVIES_ID + " integer not null, " + COLUMN_RATING +
-                " REAL not null, " + COLUMN_PERSONAL_RATING + " REAL, " +
+                " REAL not null, " + COLUMN_PERSONAL_RATING + " INTEGER, " +
                 COLUMN_IMAGE + " text not null, " + COLUMN_ICON + " text not null, " +
                 COLUMN_TITLE + " text not null, " + COLUMN_SUMMARY + " text not null, " +
                 COLUMN_GENRES + " text not null, " + COLUMN_GENRES_IDS
@@ -880,7 +891,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                 COLUMN_MOVIES_ID + " INTEGER NOT NULL, " +
                 COLUMN_SEASON_NUMBER + " INTEGER NOT NULL, " +
                 COLUMN_EPISODE_NUMBER + " INTEGER NOT NULL, " +
-                COLUMN_EPISODE_RATING + " REAL, " +
+                COLUMN_EPISODE_RATING + " INTEGER, " +
                 COLUMN_EPISODE_WATCH_DATE + " TEXT, " +
                 COLUMN_EPISODE_REVIEW + " TEXT);"
         database.execSQL(CREATE_EPISODES_TABLE)
@@ -1037,6 +1048,84 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                 // Table might not exist yet if upgrading from < 16, handled by < 16 block calling onCreate or explicit SQL
             }
         }
+        if (oldVersion < 18) {
+            database.beginTransaction()
+            try {
+                if (!isColumnExists(database, TABLE_MOVIES, COLUMN_MOVIE_REVIEW)) {
+                    database.execSQL("ALTER TABLE $TABLE_MOVIES ADD COLUMN $COLUMN_MOVIE_REVIEW TEXT;")
+                }
+                if (!isColumnExists(database, TABLE_EPISODES, COLUMN_EPISODE_REVIEW)) {
+                    database.execSQL("ALTER TABLE $TABLE_EPISODES ADD COLUMN $COLUMN_EPISODE_REVIEW TEXT;")
+                }
+
+                database.execSQL(
+                    "CREATE TABLE movies_v18 (" +
+                        "$COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                        "$COLUMN_MOVIES_ID INTEGER NOT NULL, " +
+                        "$COLUMN_RATING REAL NOT NULL, " +
+                        "$COLUMN_PERSONAL_RATING INTEGER, " +
+                        "$COLUMN_IMAGE TEXT NOT NULL, " +
+                        "$COLUMN_ICON TEXT NOT NULL, " +
+                        "$COLUMN_TITLE TEXT NOT NULL, " +
+                        "$COLUMN_SUMMARY TEXT NOT NULL, " +
+                        "$COLUMN_GENRES TEXT NOT NULL, " +
+                        "$COLUMN_GENRES_IDS TEXT NOT NULL, " +
+                        "$COLUMN_RELEASE_DATE TEXT, " +
+                        "$COLUMN_PERSONAL_START_DATE TEXT, " +
+                        "$COLUMN_PERSONAL_FINISH_DATE TEXT, " +
+                        "$COLUMN_PERSONAL_REWATCHED INTEGER, " +
+                        "$COLUMN_CATEGORIES INTEGER NOT NULL, " +
+                        "$COLUMN_MOVIE INTEGER NOT NULL, " +
+                        "$COLUMN_PERSONAL_EPISODES INTEGER, " +
+                        "$COLUMN_MOVIE_REVIEW TEXT);"
+                )
+                database.execSQL(
+                    "INSERT INTO movies_v18 (" +
+                        "$COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_RATING, $COLUMN_PERSONAL_RATING, " +
+                        "$COLUMN_IMAGE, $COLUMN_ICON, $COLUMN_TITLE, $COLUMN_SUMMARY, " +
+                        "$COLUMN_GENRES, $COLUMN_GENRES_IDS, $COLUMN_RELEASE_DATE, " +
+                        "$COLUMN_PERSONAL_START_DATE, $COLUMN_PERSONAL_FINISH_DATE, " +
+                        "$COLUMN_PERSONAL_REWATCHED, $COLUMN_CATEGORIES, $COLUMN_MOVIE, " +
+                        "$COLUMN_PERSONAL_EPISODES, $COLUMN_MOVIE_REVIEW) " +
+                        "SELECT $COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_RATING, " +
+                        "CASE WHEN $COLUMN_PERSONAL_RATING IS NULL OR TRIM($COLUMN_PERSONAL_RATING) = '' THEN NULL " +
+                        "ELSE MIN(100, MAX(0, CAST(ROUND(CAST($COLUMN_PERSONAL_RATING AS REAL) * 10.0) AS INTEGER))) END, " +
+                        "$COLUMN_IMAGE, $COLUMN_ICON, $COLUMN_TITLE, $COLUMN_SUMMARY, " +
+                        "$COLUMN_GENRES, $COLUMN_GENRES_IDS, $COLUMN_RELEASE_DATE, " +
+                        "$COLUMN_PERSONAL_START_DATE, $COLUMN_PERSONAL_FINISH_DATE, " +
+                        "$COLUMN_PERSONAL_REWATCHED, $COLUMN_CATEGORIES, $COLUMN_MOVIE, " +
+                        "$COLUMN_PERSONAL_EPISODES, $COLUMN_MOVIE_REVIEW FROM $TABLE_MOVIES;"
+                )
+                database.execSQL("DROP TABLE $TABLE_MOVIES;")
+                database.execSQL("ALTER TABLE movies_v18 RENAME TO $TABLE_MOVIES;")
+
+                database.execSQL(
+                    "CREATE TABLE episodes_v18 (" +
+                        "$COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                        "$COLUMN_MOVIES_ID INTEGER NOT NULL, " +
+                        "$COLUMN_SEASON_NUMBER INTEGER NOT NULL, " +
+                        "$COLUMN_EPISODE_NUMBER INTEGER NOT NULL, " +
+                        "$COLUMN_EPISODE_RATING INTEGER, " +
+                        "$COLUMN_EPISODE_WATCH_DATE TEXT, " +
+                        "$COLUMN_EPISODE_REVIEW TEXT);"
+                )
+                database.execSQL(
+                    "INSERT INTO episodes_v18 (" +
+                        "$COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_SEASON_NUMBER, $COLUMN_EPISODE_NUMBER, " +
+                        "$COLUMN_EPISODE_RATING, $COLUMN_EPISODE_WATCH_DATE, $COLUMN_EPISODE_REVIEW) " +
+                        "SELECT $COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_SEASON_NUMBER, $COLUMN_EPISODE_NUMBER, " +
+                        "CASE WHEN $COLUMN_EPISODE_RATING IS NULL OR TRIM($COLUMN_EPISODE_RATING) = '' THEN NULL " +
+                        "ELSE MIN(100, MAX(0, CAST(ROUND(CAST($COLUMN_EPISODE_RATING AS REAL) * 10.0) AS INTEGER))) END, " +
+                        "$COLUMN_EPISODE_WATCH_DATE, $COLUMN_EPISODE_REVIEW FROM $TABLE_EPISODES;"
+                )
+                database.execSQL("DROP TABLE $TABLE_EPISODES;")
+                database.execSQL("ALTER TABLE episodes_v18 RENAME TO $TABLE_EPISODES;")
+
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
+            }
+        }
         onCreate(database)
     }
 
@@ -1071,8 +1160,8 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         values.put(COLUMN_SEASON_NUMBER, seasonNumber)
         values.put(COLUMN_EPISODE_NUMBER, episodeNumber)
         // Only add rating and watch date if they are not null
-        if (rating.toDouble() != 0.0) {
-            values.put(COLUMN_EPISODE_RATING, rating)
+        if (rating > 0f) {
+            values.put(COLUMN_EPISODE_RATING, RatingStorage.toStoredInt(rating))
         }
         if (watchDate != null) {
             values.put(COLUMN_EPISODE_WATCH_DATE, watchDate)
@@ -1130,7 +1219,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         val cursor = db.query(TABLE_EPISODES, columns, selection, selectionArgs, null, null, null)
         var details: EpisodeDbDetails? = null
         if (cursor.moveToFirst()) {
-            val rating = if (cursor.isNull(0)) null else cursor.getFloat(0)
+            val rating = if (cursor.isNull(0)) null else RatingStorage.toDisplayFloat(cursor.getInt(0))
             val watchDate = cursor.getString(1)
             val review = cursor.getString(2) ?: "Review: Not added"
             details = EpisodeDbDetails(rating, watchDate, review)
@@ -1278,7 +1367,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                 val id = c.getInt(idIdx)
                 val isMovie = c.getInt(isMovieIdx)
                 val category = c.getInt(catIdx)
-                val personalRating = if (!c.isNull(ratingIdx)) c.getDouble(ratingIdx) else null
+                val personalRating = if (!c.isNull(ratingIdx)) RatingStorage.toDisplayDouble(c.getInt(ratingIdx)) else null
                 statusMap["${id}_$isMovie"] = SavedStatusInfo(category, personalRating)
             }
         }
@@ -1392,7 +1481,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
         const val databaseFileName = "movies.db"
         private const val DATABASE_FILE_NAME = "movies"
         private const val DATABASE_FILE_EXT = ".db"
-        private const val DATABASE_VERSION = 17
+        private const val DATABASE_VERSION = 18
 
         const val TABLE_TAGS = "tags"
         const val COLUMN_TAG_ID = "tag_id"
@@ -1858,7 +1947,7 @@ if (parsed != null) {
                  movie.put("poster_path", moviesCursor.getString(colPoster))
                  movie.put("vote_average", moviesCursor.getDouble(colRating))
                  if (!moviesCursor.isNull(colPersonalRating)) {
-                     movie.put("personal_rating", moviesCursor.getDouble(colPersonalRating))
+                     movie.put("personal_rating", RatingStorage.toDisplayDouble(moviesCursor.getInt(colPersonalRating)))
                      movie.put("has_personal_rating", true)
                  }
                  movie.put("overview", moviesCursor.getString(colSummary))

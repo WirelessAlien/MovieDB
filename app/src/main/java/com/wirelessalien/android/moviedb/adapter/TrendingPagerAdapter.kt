@@ -89,8 +89,7 @@ class TrendingPagerAdapter(private val mShowArrayList: ArrayList<JSONObject>?) :
             val defaultSharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
             val loadHDImage = defaultSharedPreferences.getBoolean(HD_IMAGE_SIZE, false)
             val imageSize = if (loadHDImage) "w780" else "w500"
-            val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-            val isDarkTheme = uiModeManager.nightMode == UiModeManager.MODE_NIGHT_YES
+            val isDarkTheme = com.wirelessalien.android.moviedb.helper.ThemeHelper.isDarkTheme(context)
             try {
                 if (showData.getString(KEY_IMAGE) == "null") {
                     holder.binding.movieImage.setBackgroundColor(
@@ -106,13 +105,16 @@ class TrendingPagerAdapter(private val mShowArrayList: ArrayList<JSONObject>?) :
                         override fun onBitmapLoaded(bitmap: Bitmap, from: LoadedFrom) {
                             holder.binding.movieImage.setImageBitmap(bitmap)
                             val palette = Palette.from(bitmap).generate()
-                            val darkMutedColor = palette.getDarkMutedColor(palette.getMutedColor(Color.BLACK))
-                            val lightMutedColor = palette.getLightMutedColor(palette.getMutedColor(Color.WHITE))
-                            val foregroundGradientDrawable: GradientDrawable = if (isDarkTheme) {
-                                GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(darkMutedColor, darkMutedColor, darkMutedColor, Color.TRANSPARENT))
-                            } else {
-                                GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(lightMutedColor, lightMutedColor, lightMutedColor, Color.TRANSPARENT))
-                            }
+                            val fallbackSwatch = palette.getMutedColor(if (isDarkTheme) Color.BLACK else Color.WHITE)
+                            val overlayColor = com.wirelessalien.android.moviedb.helper.ThemeHelper.adjustBackgroundForTheme(
+                                if (isDarkTheme) palette.getDarkMutedColor(fallbackSwatch) else palette.getLightMutedColor(fallbackSwatch),
+                                isDarkTheme = isDarkTheme,
+                                fallback = if (isDarkTheme) Color.BLACK else Color.WHITE
+                            )
+                            val foregroundGradientDrawable = GradientDrawable(
+                                GradientDrawable.Orientation.BOTTOM_TOP,
+                                intArrayOf(overlayColor, overlayColor, overlayColor, Color.TRANSPARENT)
+                            )
                             holder.binding.movieInfo.background = foregroundGradientDrawable
                         }
 

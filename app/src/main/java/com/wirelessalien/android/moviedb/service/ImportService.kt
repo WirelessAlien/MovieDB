@@ -191,9 +191,13 @@ class ImportService : Service() {
                     if (value != null) { // Only override default if CSV provides a value
                         when (dbColumn) {
                             MovieDatabaseHelper.COLUMN_MOVIES_ID -> contentValues.put(dbColumn, value.toLongOrNull())
-                            MovieDatabaseHelper.COLUMN_RATING,
+                            MovieDatabaseHelper.COLUMN_RATING -> contentValues.put(dbColumn, value.toDoubleOrNull())
                             MovieDatabaseHelper.COLUMN_PERSONAL_RATING,
-                            MovieDatabaseHelper.COLUMN_EPISODE_RATING -> contentValues.put(dbColumn, value.toDoubleOrNull())
+                            MovieDatabaseHelper.COLUMN_EPISODE_RATING -> {
+                                com.wirelessalien.android.moviedb.helper.RatingStorage.parseToStoredInt(value)?.let {
+                                    contentValues.put(dbColumn, it)
+                                }
+                            }
                             MovieDatabaseHelper.COLUMN_CATEGORIES,
                             MovieDatabaseHelper.COLUMN_SEASON_NUMBER,
                             MovieDatabaseHelper.COLUMN_EPISODE_NUMBER,
@@ -320,14 +324,30 @@ class ImportService : Service() {
                                 // Ensure movie_id is present for episode
                                 if(finalTmdbId != null && finalTmdbId != 0L) {
                                     episodeCV.put(MovieDatabaseHelper.COLUMN_MOVIES_ID, finalTmdbId)
-                                    episodeCV.put(key, value.toString()) // Store as string, let SQLite handle
+                                    if (key == MovieDatabaseHelper.COLUMN_EPISODE_RATING) {
+                                        val ratingInt = (value as? Number)?.toInt()
+                                            ?: com.wirelessalien.android.moviedb.helper.RatingStorage.parseToStoredInt(value.toString())
+                                        if (ratingInt != null) {
+                                            episodeCV.put(key, ratingInt)
+                                        }
+                                    } else {
+                                        episodeCV.put(key, value.toString()) // Store as string, let SQLite handle
+                                    }
                                     hasEpisodeData = true
                                 }
                             }
                         }
                         else -> {
                             if (value != null) {
-                                movieCV.put(key, value.toString()) // Store as string, let SQLite handle
+                                if (key == MovieDatabaseHelper.COLUMN_PERSONAL_RATING) {
+                                    val ratingInt = (value as? Number)?.toInt()
+                                        ?: com.wirelessalien.android.moviedb.helper.RatingStorage.parseToStoredInt(value.toString())
+                                    if (ratingInt != null) {
+                                        movieCV.put(key, ratingInt)
+                                    }
+                                } else {
+                                    movieCV.put(key, value.toString()) // Store as string, let SQLite handle
+                                }
                             }
                         }
                     }

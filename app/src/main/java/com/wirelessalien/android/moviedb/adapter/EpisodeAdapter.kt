@@ -420,7 +420,7 @@ class EpisodeAdapter(
             MovieDatabaseHelper(context).use { db ->
                 val details = db.getEpisodeDetails(tvShowId, seasonNumber, episode.episodeNumber)
                 if (details != null) {
-                    if (details.rating?.toDouble() != 0.0) {
+                    if (details.rating != null && details.rating > 0f) {
                         val formattedRating =
                             String.format(Locale.getDefault(), "%.1f/%d", details.rating, 10)
                         holder.binding.episodeDbRating.text =
@@ -505,9 +505,10 @@ class EpisodeAdapter(
                     val details = db.getEpisodeDetails(tvShowId, seasonNumber, episode.episodeNumber)
                     if (details != null) {
                         binding.dateTextView.text = Editable.Factory.getInstance().newEditable(details.watchDate)
-                        if (details.rating?.toDouble() != 0.0 && details.rating != null) {
-                            val rating1 = (if (details.rating > 10.0) 10.0 else details.rating).toFloat()
-                            if (rating1 % currentStepSize > 0.0001) {
+                        if (details.rating != null && details.rating > 0f) {
+                            val storedInt = com.wirelessalien.android.moviedb.helper.RatingStorage.toStoredInt(details.rating)
+                            val rating1 = com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(storedInt)
+                            if (storedInt % 10 != 0 && currentStepSize >= 1.0f) {
                                 currentStepSize = 0.1f
                                 defaultSharedPreferences.edit().putFloat("rating_step_size", currentStepSize).apply()
                                 binding.episodeRatingSlider.stepSize = currentStepSize

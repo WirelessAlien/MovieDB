@@ -1375,7 +1375,8 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                                 }
                             }
 
-                            val rating = cursor.getFloat(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING))
+                            val ratingIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)
+                            val rating = if (!cursor.isNull(ratingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(cursor.getInt(ratingIdx)) else 0f
                             if (rating > 0) {
                                 val bucket = Math.round(rating).toInt().coerceIn(1, 10)
                                 ratingBucketsResult[bucket]++
@@ -1404,7 +1405,8 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                                     }
                                 }
                                 
-                                val epRating = episodesCursor.getFloat(episodesCursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_EPISODE_RATING))
+                                val epRatingIdx = episodesCursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_EPISODE_RATING)
+                                val epRating = if (!episodesCursor.isNull(epRatingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(episodesCursor.getInt(epRatingIdx)) else 0f
                                 if (epRating > 0) {
                                     val bucket = Math.round(epRating).toInt().coerceIn(1, 10)
                                     ratingBucketsResult[bucket]++
@@ -1894,7 +1896,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
     private fun getMovieRating(cursor: Cursor): Double {
         val personalRatingColIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)
         return if (!cursor.isNull(personalRatingColIdx)) {
-            cursor.getDouble(personalRatingColIdx)
+            com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayDouble(cursor.getInt(personalRatingColIdx))
         } else {
             cursor.getDouble(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_RATING))
         }
@@ -2212,7 +2214,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
 
                         if (!cursor.isNull(personalRatingColumnIndex)) {
                             put(ShowBaseAdapter.KEY_RATING,
-                                cursor.getDouble(personalRatingColumnIndex))
+                                com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayDouble(cursor.getInt(personalRatingColumnIndex)))
                             put(ShowBaseAdapter.KEY_HAS_PERSONAL_RATING, true)
                         } else {
                             // Even if no personal rating, store the general rating for other sort types or display
@@ -2272,11 +2274,12 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
             val seasonNumber = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_SEASON_NUMBER)
             if (!cursor.isNull(seasonNumber)) {
                 val season = cursor.getInt(seasonNumber)
+                val episodeRatingIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_EPISODE_RATING)
                 val episodeObject = JSONObject().apply {
                     put(EPISODE_NUMBER,
                         cursor.getInt(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_EPISODE_NUMBER)))
                     put(EPISODE_RATING,
-                        cursor.getFloat(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_EPISODE_RATING)))
+                        if (!cursor.isNull(episodeRatingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayDouble(cursor.getInt(episodeRatingIdx)) else 0.0)
                     put(EPISODE_WATCH_DATE,
                         cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_EPISODE_WATCH_DATE)))
                     put(EPISODE_REVIEW,

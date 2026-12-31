@@ -168,7 +168,7 @@ class WrappedHelper(private val context: Context) {
             while (cursor.moveToNext()) {
                 val title = cursor.getString(0) ?: ""
                 val dateStr = cursor.getString(1) ?: ""
-                val rating = cursor.getFloat(2)
+                val rating = if (!cursor.isNull(2)) RatingStorage.toDisplayFloat(cursor.getInt(2)) else 0f
                 val genresStr = cursor.getString(3) ?: ""
                 val posterPath = cursor.getString(5) ?: ""
                 val backdropPath = cursor.getString(6) ?: ""
@@ -208,7 +208,7 @@ class WrappedHelper(private val context: Context) {
             while (cursor.moveToNext()) {
                 val title = cursor.getString(0) ?: ""
                 val dateStr = cursor.getString(1) ?: ""
-                val rating = cursor.getFloat(2)
+                val rating = if (!cursor.isNull(2)) RatingStorage.toDisplayFloat(cursor.getInt(2)) else 0f
                 val genresStr = cursor.getString(3) ?: ""
                 val movieId = cursor.getInt(4) // TV Show ID
                 val posterPath = cursor.getString(5) ?: ""

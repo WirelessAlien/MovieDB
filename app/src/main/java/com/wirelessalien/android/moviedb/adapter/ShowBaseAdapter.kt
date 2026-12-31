@@ -130,22 +130,12 @@ class ShowBaseAdapter(
             val defaultSharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
             val loadHDImage = defaultSharedPreferences.getBoolean(HD_IMAGE_SIZE, false)
             val imageSize = if (loadHDImage) "w780" else "w500"
-            Picasso.get().cancelRequest(holder.showImage)
-            holder.showImage.setImageDrawable(null)
-            
-            if (showData.getString(KEY_POSTER) == "null") {
-                holder.showImage.setBackgroundColor(
-                    MaterialColors.getColor(
-                        context,
-                        com.google.android.material.R.attr.colorOutline,
-                        ContextCompat.getColor(context, R.color.md_theme_outline)
-                    )
-                )
-            } else {
-                Picasso.get()
-                    .load("https://image.tmdb.org/t/p/$imageSize" + showData.getString(KEY_POSTER))
-                    .into(holder.showImage)
-            }
+            com.wirelessalien.android.moviedb.helper.PosterImageHelper.loadPoster(
+                context,
+                holder.showImage,
+                showData.optString(KEY_POSTER, ""),
+                imageSize
+            )
 
             val name =
                 if (showData.has(KEY_TITLE)) showData.getString(KEY_TITLE) else showData.getString(

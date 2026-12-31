@@ -791,7 +791,8 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 val cursorr = databaseHelper.getMovieCursor(movieId)
                 cursorr.use {
                     if (it.moveToFirst()) {
-                        val personalRating = it.getFloat(it.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING))
+                        val ratingIdx = it.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)
+                        val personalRating = if (!it.isNull(ratingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(it.getInt(ratingIdx)) else 0f
                         if (personalRating > 0) {
                             val localizedTen = String.format(Locale.getDefault(), "%d", 10)
                             userRatingString = getString(R.string.rating_format, personalRating, localizedTen)
@@ -3094,13 +3095,16 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             // Set the movieId
             movieId = movieObject.optInt("id")
 
-            if (movieObject.has("poster_path") && movieObject.optString("poster_path") != currentPosterPath) {
-                currentPosterPath = movieObject.optString("poster_path")
-                Picasso.get().load(
-                    "https://image.tmdb.org/t/p/" + imageSize +
-                            currentPosterPath
-                )
-                    .into(binding.moviePoster)
+            if (movieObject.has("poster_path")) {
+                val posterPath = movieObject.optString("poster_path")
+                if (com.wirelessalien.android.moviedb.helper.PosterImageHelper.isValidPosterPath(posterPath) && posterPath != currentPosterPath) {
+                    currentPosterPath = posterPath
+                    Picasso.get().load(
+                        "https://image.tmdb.org/t/p/" + imageSize +
+                                currentPosterPath
+                    )
+                        .into(binding.moviePoster)
+                }
             }
 
             if (movieObject.has("backdrop_path")) {
@@ -3137,8 +3141,28 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             try {
                 if (cursor.count > 0) {
                 cursor.moveToFirst()
+                val savedIconIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_ICON)
+                val savedIcon = if (!cursor.isNull(savedIconIdx)) cursor.getString(savedIconIdx) else null
+                val incomingPoster = currentPosterPath
+                if (com.wirelessalien.android.moviedb.helper.PosterImageHelper.isValidPosterPath(incomingPoster) &&
+                    (!com.wirelessalien.android.moviedb.helper.PosterImageHelper.isValidPosterPath(savedIcon) || savedIcon != incomingPoster)
+                ) {
+                    val iconValues = ContentValues().apply {
+                        put(MovieDatabaseHelper.COLUMN_ICON, incomingPoster)
+                    }
+                    val updatedIconRows = database.update(
+                        MovieDatabaseHelper.TABLE_MOVIES,
+                        iconValues,
+                        "${MovieDatabaseHelper.COLUMN_MOVIES_ID} = ? AND ${MovieDatabaseHelper.COLUMN_MOVIE} = ?",
+                        arrayOf(movieId.toString(), if (isMovie) "1" else "0")
+                    )
+                    if (updatedIconRows > 0) {
+                        databaseUpdate()
+                    }
+                }
                 // Set the rating to the personal rating of the user.
-                val personalRating = cursor.getFloat(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING))
+                val ratingIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)
+                val personalRating = if (!cursor.isNull(ratingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(cursor.getInt(ratingIdx)) else 0f
                 if (personalRating > 0) {
                     val localizedTen = String.format(Locale.getDefault(), "%d", 10)
                     binding.movieRating.text = getString(R.string.rating_format, personalRating, localizedTen)
@@ -3627,8 +3651,7 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
         }
         currentBackdropPath = backdropPath
 
-        val uiModeManager = getSystemService(UI_MODE_SERVICE) as UiModeManager
-        val isDarkTheme = uiModeManager.nightMode == UiModeManager.MODE_NIGHT_YES
+        val isDarkTheme = com.wirelessalien.android.moviedb.helper.ThemeHelper.isDarkTheme(this)
         val color: Int = if (isDarkTheme) Color.BLACK else Color.WHITE
         val loadHDImage = preferences.getBoolean(HD_IMAGE_SIZE, false)
         val imageSize = if (loadHDImage) "w1280" else "w780"
@@ -3639,23 +3662,23 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 override fun onBitmapLoaded(bitmap: Bitmap, from: LoadedFrom) {
                     binding.movieImage.setImageBitmap(bitmap)
                     palette = Palette.from(bitmap).generate()
-                    darkMutedColor = palette.getDarkMutedColor(palette.getMutedColor(Color.TRANSPARENT))
-                    lightMutedColor = palette.getLightMutedColor(palette.getMutedColor(Color.TRANSPARENT))
-                    val gradientDrawable: GradientDrawable
-                    val mutedColor: Int
-                    if (isDarkTheme) {
-                        gradientDrawable = GradientDrawable(
-                            GradientDrawable.Orientation.TL_BR,
-                            intArrayOf(darkMutedColor, color)
-                        )
-                        mutedColor = darkMutedColor
-                    } else {
-                        gradientDrawable = GradientDrawable(
-                            GradientDrawable.Orientation.TL_BR,
-                            intArrayOf(lightMutedColor, color)
-                        )
-                        mutedColor = lightMutedColor
-                    }
+                    val fallbackSwatch = palette.getMutedColor(Color.TRANSPARENT)
+                    darkMutedColor = com.wirelessalien.android.moviedb.helper.ThemeHelper.adjustBackgroundForTheme(
+                        palette.getDarkMutedColor(fallbackSwatch),
+                        isDarkTheme = true,
+                        fallback = Color.TRANSPARENT
+                    )
+                    lightMutedColor = com.wirelessalien.android.moviedb.helper.ThemeHelper.adjustBackgroundForTheme(
+                        palette.getLightMutedColor(fallbackSwatch),
+                        isDarkTheme = false,
+                        fallback = Color.TRANSPARENT
+                    )
+                    val mutedColor = if (isDarkTheme) darkMutedColor else lightMutedColor
+                    val gradientStartColor = if (mutedColor != Color.TRANSPARENT) mutedColor else color
+                    val gradientDrawable = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(gradientStartColor, color)
+                    )
                     binding.root.background = gradientDrawable
                     binding.appBarLayout.setBackgroundColor(Color.TRANSPARENT)
 
@@ -3667,25 +3690,38 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
 
                     val colorStateList = ColorStateList.valueOf(mutedColor)
                     if (mutedColor != Color.TRANSPARENT) {
+                        val onMutedColor = com.wirelessalien.android.moviedb.helper.ThemeHelper.contrastingContentColor(mutedColor)
+                        val onMutedColorStateList = ColorStateList.valueOf(onMutedColor)
                         binding.fab.backgroundTintList = colorStateList
-                        binding.allEpisodeBtn.backgroundTintList = colorStateList
-                        binding.episodeGroupBtn.backgroundTintList = colorStateList
-                        binding.editIcon.backgroundTintList = colorStateList
-                        binding.fabSave.backgroundTintList = colorStateList
+                        binding.fab.imageTintList = onMutedColorStateList
                         binding.toolbar.setBackgroundColor(Color.TRANSPARENT)
                         binding.collapsingToolbar.setContentScrimColor(mutedColor)
+                        binding.collapsingToolbar.setCollapsedTitleTextColor(onMutedColor)
+                        binding.collapsingToolbar.setExpandedTitleColor(onMutedColor)
                         binding.showRating.backgroundTintList = colorStateList
-                        binding.btnAddToTraktWatchlist.backgroundTintList = colorStateList
-                        binding.btnAddToTraktFavorite.backgroundTintList = colorStateList
-                        binding.btnAddToTraktCollection.backgroundTintList = colorStateList
-                        binding.btnAddToTraktHistory.backgroundTintList = colorStateList
-                        binding.btnAddToTraktList.backgroundTintList = colorStateList
-                        binding.btnAddTraktRating.backgroundTintList = colorStateList
-                        binding.ratingBtnTmdb.backgroundTintList = colorStateList
-                        binding.favouriteButtonTmdb.backgroundTintList = colorStateList
-                        binding.addToListTmdb.backgroundTintList = colorStateList
-                        binding.watchListButtonTmdb.backgroundTintList = colorStateList
+                        listOf(
+                            binding.allEpisodeBtn,
+                            binding.episodeGroupBtn,
+                            binding.editIcon,
+                            binding.fabSave,
+                            binding.btnAddToTraktWatchlist,
+                            binding.btnAddToTraktFavorite,
+                            binding.btnAddToTraktCollection,
+                            binding.btnAddToTraktHistory,
+                            binding.btnAddToTraktList,
+                            binding.btnAddTraktRating,
+                            binding.ratingBtnTmdb,
+                            binding.favouriteButtonTmdb,
+                            binding.addToListTmdb,
+                            binding.watchListButtonTmdb
+                        ).forEach { btn ->
+                            btn.backgroundTintList = colorStateList
+                            btn.setTextColor(onMutedColor)
+                            btn.iconTint = onMutedColorStateList
+                        }
                         binding.syncProviderChip.chipBackgroundColor = colorStateList
+                        binding.syncProviderChip.setTextColor(onMutedColor)
+                        binding.syncProviderChip.chipIconTint = onMutedColorStateList
                     }
                     val animation = AnimationUtils.loadAnimation(applicationContext, R.anim.slide_in_right)
                     binding.movieImage.startAnimation(animation)
@@ -3836,7 +3872,10 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                 if (fromUser) {
                     // Save the number to the database
                     val showValues = ContentValues()
-                    showValues.put(MovieDatabaseHelper.COLUMN_PERSONAL_RATING, value)
+                    showValues.put(
+                        MovieDatabaseHelper.COLUMN_PERSONAL_RATING,
+                        com.wirelessalien.android.moviedb.helper.RatingStorage.toStoredInt(value)
+                    )
                     database = databaseHelper.writableDatabase
                     database.update(MovieDatabaseHelper.TABLE_MOVIES, showValues, MovieDatabaseHelper.COLUMN_MOVIES_ID + "=" + movieId, null)
 
@@ -4256,7 +4295,8 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
             if (cursor.count > 0) {
                 cursor.moveToFirst()
                 // Set the rating to the personal rating of the user.
-                val personalRating = cursor.getFloat(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING))
+                val ratingIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)
+                val personalRating = if (!cursor.isNull(ratingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(cursor.getInt(ratingIdx)) else 0f
                 if (personalRating > 0) {
                     val localizedTen = String.format(Locale.getDefault(), "%d", 10)
                     binding.movieRating.text = getString(R.string.rating_format, personalRating, localizedTen)
@@ -4841,9 +4881,11 @@ class DetailActivity : BaseActivity(), ListTmdbBottomSheetFragment.OnListCreated
                         binding.timesWatched.setText("0")
                     }
                 }
-                if (!cursor.isNull(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)) && cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)) != "") {
-                    val rating = cursor.getString(cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)).toFloat()
-                    if (rating % currentStepSize > 0.0001) {
+                val ratingColIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)
+                if (!cursor.isNull(ratingColIdx) && cursor.getString(ratingColIdx) != "") {
+                    val storedInt = cursor.getInt(ratingColIdx)
+                    val rating = com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(storedInt).coerceIn(0f, 10f)
+                    if (storedInt % 10 != 0 && currentStepSize >= 1.0f) {
                         currentStepSize = 0.1f
                         preferences.edit().putFloat("rating_step_size", currentStepSize).apply()
                         binding.showRating.stepSize = currentStepSize

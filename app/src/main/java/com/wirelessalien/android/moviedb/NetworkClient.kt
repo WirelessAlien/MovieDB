@@ -33,8 +33,9 @@ object NetworkClient {
         // Close previous cache if it exists to prevent leaks
         _client?.cache?.close()
 
+        val appCache = okhttp3.Cache(java.io.File(context.cacheDir, "okhttpcache"), 10 * 1024 * 1024)
+
         if (customDnsEnabled) {
-            val appCache = okhttp3.Cache(java.io.File(context.cacheDir, "okhttpcache"), 10 * 1024 * 1024)
             val bootstrapClient = OkHttpClient.Builder()
                 .build()
 
@@ -66,6 +67,8 @@ object NetworkClient {
                 .build()
         }
 
-        return OkHttpClient()
+        return OkHttpClient.Builder()
+            .cache(appCache)
+            .build()
     }
 }
