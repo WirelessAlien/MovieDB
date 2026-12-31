@@ -63,22 +63,39 @@ class TmdbDetailsDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DA
         db.execSQL(createTable)
     }
 
-    //add movie to database
+    // Add or update movie/show details without creating duplicate rows
     fun addItem(tmdbId: Int, name: String, backdropPath: String, posterPath: String, summary: String, voteAverage: Double, releaseDate: String, genreIds: String, seasonEpisode: String, type: String) {
         val db = writableDatabase
         val values = ContentValues().apply {
             put(COL_TMDB_ID, tmdbId)
             put(COL_NAME, name)
-            put(COL_BACKDROP_PATH, backdropPath)
-            put(COL_POSTER_PATH, posterPath)
+            if (PosterImageHelper.isValidPosterPath(backdropPath)) {
+                put(COL_BACKDROP_PATH, backdropPath)
+            }
+            if (PosterImageHelper.isValidPosterPath(posterPath)) {
+                put(COL_POSTER_PATH, posterPath)
+            }
             put(COL_SUMMARY, summary)
             put(COL_VOTE_AVERAGE, voteAverage)
             put(COL_RELEASE_DATE, releaseDate)
             put(COL_GENRE_IDS, genreIds)
-            put(SEASONS_EPISODE_SHOW_TMDB, seasonEpisode)
+            if (seasonEpisode.isNotBlank()) {
+                put(SEASONS_EPISODE_SHOW_TMDB, seasonEpisode)
+            }
             put(COL_TYPE, type)
         }
-        db.insert(TABLE_TMDB_DETAILS, null, values)
+        val updatedRows = db.update(
+            TABLE_TMDB_DETAILS,
+            values,
+            "$COL_TMDB_ID = ? AND $COL_TYPE = ?",
+            arrayOf(tmdbId.toString(), type)
+        )
+        if (updatedRows == 0) {
+            if (!values.containsKey(COL_BACKDROP_PATH)) values.put(COL_BACKDROP_PATH, backdropPath)
+            if (!values.containsKey(COL_POSTER_PATH)) values.put(COL_POSTER_PATH, posterPath)
+            if (!values.containsKey(SEASONS_EPISODE_SHOW_TMDB)) values.put(SEASONS_EPISODE_SHOW_TMDB, seasonEpisode)
+            db.insert(TABLE_TMDB_DETAILS, null, values)
+        }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

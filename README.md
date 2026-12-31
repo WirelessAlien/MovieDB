@@ -26,6 +26,7 @@
 </div>
 
 <p align="center">
+  <a href="https://wirelessalien.pages.dev/project/showcase">Website</a> •
   <a href="#about-the-project">About</a> •
   <a href="#key-features">Features</a> •
   <a href="#screenshots">Screenshots</a> •

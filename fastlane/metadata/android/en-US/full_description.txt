@@ -20,4 +20,5 @@ Key Features-
  -And many more...
 
 The required data are requested from themoviedb.org and trakt.tv. This app is still is development, feel free to request feature or report any issue.
+Website - https://wirelessalien.pages.dev/project/showcase
 Help Localize the app - https://hosted.weblate.org/engage/showcase/

@@ -212,8 +212,7 @@ class CastActivity : BaseActivity() {
 
         checkNetwork()
 
-        val uiModeManager = getSystemService(UI_MODE_SERVICE) as UiModeManager
-        val isDarkTheme = uiModeManager.nightMode == UiModeManager.MODE_NIGHT_YES
+        val isDarkTheme = com.wirelessalien.android.moviedb.helper.ThemeHelper.isDarkTheme(this)
         val color: Int = if (isDarkTheme) {
             Color.BLACK
         } else {
@@ -236,23 +235,24 @@ class CastActivity : BaseActivity() {
 
                         palette = Palette.from(bitmap).generate()
 
-                        darkMutedColor =
-                            palette.getDarkMutedColor(palette.getMutedColor(Color.TRANSPARENT))
+                        val fallbackSwatch = palette.getMutedColor(Color.TRANSPARENT)
+                        darkMutedColor = com.wirelessalien.android.moviedb.helper.ThemeHelper.adjustBackgroundForTheme(
+                            palette.getDarkMutedColor(fallbackSwatch),
+                            isDarkTheme = true,
+                            fallback = Color.TRANSPARENT
+                        )
 
-                        lightMutedColor =
-                            palette.getLightMutedColor(palette.getMutedColor(Color.TRANSPARENT))
+                        lightMutedColor = com.wirelessalien.android.moviedb.helper.ThemeHelper.adjustBackgroundForTheme(
+                            palette.getLightMutedColor(fallbackSwatch),
+                            isDarkTheme = false,
+                            fallback = Color.TRANSPARENT
+                        )
 
-                        val gradientDrawable: GradientDrawable = if (isDarkTheme) {
-                            GradientDrawable(
-                                GradientDrawable.Orientation.TL_BR,
-                                intArrayOf(darkMutedColor, color)
-                            )
-                        } else {
-                            GradientDrawable(
-                                GradientDrawable.Orientation.TL_BR,
-                                intArrayOf(lightMutedColor, color)
-                            )
-                        }
+                        val startColor = if (isDarkTheme) darkMutedColor else lightMutedColor
+                        val gradientDrawable = GradientDrawable(
+                            GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(if (startColor != Color.TRANSPARENT) startColor else color, color)
+                        )
 
                         binding.root.background = gradientDrawable
                         binding.appBarLayout.setBackgroundColor(Color.TRANSPARENT)

@@ -148,20 +148,12 @@ class ShowTraktAdapter(
             val imageSize = if (loadHDImage) "w780" else "w500"
             val posterPath = showData.optString(KEY_POSTER, "null")
             
-            Picasso.get().cancelRequest(holder.showImage)
-            holder.showImage.setImageDrawable(null)
-            
-            if (posterPath == "null") {
-                holder.showImage.setBackgroundColor(
-                    MaterialColors.getColor(
-                        context,
-                        com.google.android.material.R.attr.colorOutline,
-                        ContextCompat.getColor(context, R.color.md_theme_outline)
-                    )
-                )
-            } else {
-                Picasso.get().load("https://image.tmdb.org/t/p/$imageSize$posterPath").into(holder.showImage)
-            }
+            com.wirelessalien.android.moviedb.helper.PosterImageHelper.loadPoster(
+                context,
+                holder.showImage,
+                posterPath,
+                imageSize
+            )
             val name = showData.optString(KEY_TITLE, showData.optString(KEY_NAME, ""))
             holder.showTitle.text = name
 

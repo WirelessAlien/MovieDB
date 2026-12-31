@@ -79,16 +79,12 @@ class NowPlayingMovieAdapter(private val mShowArrayList: ArrayList<JSONObject>?)
             val defaultSharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
             val loadHDImage = defaultSharedPreferences.getBoolean(HD_IMAGE_SIZE, false)
             val imageSize = if (loadHDImage) "w780" else "w500"
-            if (showData.getString(KEY_POSTER) == "null") {
-                val outlineColor = MaterialColors.getColor(
-                    context,
-                    com.google.android.material.R.attr.colorOutline,
-                    ContextCompat.getColor(context, R.color.md_theme_outline)
-                )
-                holder.binding.image.setBackgroundColor(outlineColor)
-            } else {
-                Picasso.get().load("https://image.tmdb.org/t/p/$imageSize" + showData.getString(KEY_POSTER)).into(holder.binding.image)
-            }
+            com.wirelessalien.android.moviedb.helper.PosterImageHelper.loadPoster(
+                context,
+                holder.binding.image,
+                showData.optString(KEY_POSTER, ""),
+                imageSize
+            )
 
             val name = if (showData.has(KEY_TITLE)) showData.getString(KEY_TITLE) else showData.getString(KEY_NAME)
             holder.binding.title.text = name
