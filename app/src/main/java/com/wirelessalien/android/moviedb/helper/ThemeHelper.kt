@@ -44,20 +44,33 @@ object ThemeHelper {
     }
 
     /**
-     * Clamps a palette swatch lightness so dynamic backgrounds stay readable
-     * under dark-theme light foregrounds or light-theme dark foregrounds.
+     * Clamps a palette swatch lightness so dynamic backgrounds stay muted and meet
+     * high contrast (>= 7.0:1) against dark-theme white or light-theme black text.
      */
     fun adjustBackgroundForTheme(color: Int, isDarkTheme: Boolean, fallback: Int): Int {
         if (color == Color.TRANSPARENT) return fallback
         val opaqueColor = ColorUtils.setAlphaComponent(color, 255)
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(opaqueColor, hsl)
-        if (isDarkTheme && hsl[2] > 0.35f) {
-            hsl[2] = 0.35f
-        } else if (!isDarkTheme && hsl[2] < 0.72f) {
-            hsl[2] = 0.72f
+        val targetForeground = if (isDarkTheme) Color.WHITE else Color.BLACK
+        val minContrast = 7.0
+        if (isDarkTheme) {
+            if (hsl[2] > 0.35f) hsl[2] = 0.35f
+            var candidate = ColorUtils.HSLToColor(hsl)
+            while (hsl[2] > 0f && ColorUtils.calculateContrast(targetForeground, candidate) < minContrast) {
+                hsl[2] = (hsl[2] - 0.02f).coerceAtLeast(0f)
+                candidate = ColorUtils.HSLToColor(hsl)
+            }
+            return candidate
+        } else {
+            if (hsl[2] < 0.72f) hsl[2] = 0.72f
+            var candidate = ColorUtils.HSLToColor(hsl)
+            while (hsl[2] < 1f && ColorUtils.calculateContrast(targetForeground, candidate) < minContrast) {
+                hsl[2] = (hsl[2] + 0.02f).coerceAtMost(1f)
+                candidate = ColorUtils.HSLToColor(hsl)
+            }
+            return candidate
         }
-        return ColorUtils.HSLToColor(hsl)
     }
 
     fun contrastingContentColor(backgroundColor: Int): Int {

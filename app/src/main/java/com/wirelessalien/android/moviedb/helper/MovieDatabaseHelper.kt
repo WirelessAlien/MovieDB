@@ -1079,6 +1079,21 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                         "$COLUMN_PERSONAL_EPISODES INTEGER, " +
                         "$COLUMN_MOVIE_REVIEW TEXT);"
                 )
+                fun ratingMigrationExpr(column: String): String {
+                    val normalized = "REPLACE(TRIM($column), ',', '.')"
+                    return "CASE " +
+                        "WHEN $column IS NULL OR TRIM($column) = '' THEN NULL " +
+                        "WHEN typeof($column) IN ('integer', 'real') THEN " +
+                        "MIN(100, MAX(0, CAST(ROUND(CAST($column AS REAL) * 10.0) AS INTEGER))) " +
+                        "WHEN typeof($column) = 'text' " +
+                        "AND $normalized NOT GLOB '*[^0-9.-]*' " +
+                        "AND $normalized NOT GLOB '?*-*' " +
+                        "AND $normalized NOT IN ('.', '-', '-.') " +
+                        "AND (LENGTH($normalized) - LENGTH(REPLACE($normalized, '.', ''))) <= 1 " +
+                        "THEN MIN(100, MAX(0, CAST(ROUND(CAST($normalized AS REAL) * 10.0) AS INTEGER))) " +
+                        "ELSE NULL END"
+                }
+
                 database.execSQL(
                     "INSERT INTO movies_v18 (" +
                         "$COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_RATING, $COLUMN_PERSONAL_RATING, " +
@@ -1088,8 +1103,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                         "$COLUMN_PERSONAL_REWATCHED, $COLUMN_CATEGORIES, $COLUMN_MOVIE, " +
                         "$COLUMN_PERSONAL_EPISODES, $COLUMN_MOVIE_REVIEW) " +
                         "SELECT $COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_RATING, " +
-                        "CASE WHEN $COLUMN_PERSONAL_RATING IS NULL OR TRIM($COLUMN_PERSONAL_RATING) = '' THEN NULL " +
-                        "ELSE MIN(100, MAX(0, CAST(ROUND(CAST($COLUMN_PERSONAL_RATING AS REAL) * 10.0) AS INTEGER))) END, " +
+                        "${ratingMigrationExpr(COLUMN_PERSONAL_RATING)}, " +
                         "$COLUMN_IMAGE, $COLUMN_ICON, $COLUMN_TITLE, $COLUMN_SUMMARY, " +
                         "$COLUMN_GENRES, $COLUMN_GENRES_IDS, $COLUMN_RELEASE_DATE, " +
                         "$COLUMN_PERSONAL_START_DATE, $COLUMN_PERSONAL_FINISH_DATE, " +
@@ -1114,8 +1128,7 @@ class MovieDatabaseHelper (context: Context?) : SQLiteOpenHelper(context, databa
                         "$COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_SEASON_NUMBER, $COLUMN_EPISODE_NUMBER, " +
                         "$COLUMN_EPISODE_RATING, $COLUMN_EPISODE_WATCH_DATE, $COLUMN_EPISODE_REVIEW) " +
                         "SELECT $COLUMN_ID, $COLUMN_MOVIES_ID, $COLUMN_SEASON_NUMBER, $COLUMN_EPISODE_NUMBER, " +
-                        "CASE WHEN $COLUMN_EPISODE_RATING IS NULL OR TRIM($COLUMN_EPISODE_RATING) = '' THEN NULL " +
-                        "ELSE MIN(100, MAX(0, CAST(ROUND(CAST($COLUMN_EPISODE_RATING AS REAL) * 10.0) AS INTEGER))) END, " +
+                        "${ratingMigrationExpr(COLUMN_EPISODE_RATING)}, " +
                         "$COLUMN_EPISODE_WATCH_DATE, $COLUMN_EPISODE_REVIEW FROM $TABLE_EPISODES;"
                 )
                 database.execSQL("DROP TABLE $TABLE_EPISODES;")
@@ -1706,14 +1719,19 @@ if (parsed != null) {
         return mediaType
     }
 
-    fun getMovieCursor(movieId: Int): Cursor {
+    fun getMovieCursor(movieId: Int, isMovie: Boolean? = null): Cursor {
         val db = this.readableDatabase
-        return db.rawQuery(
-            "SELECT * FROM " +
-                    TABLE_MOVIES +
-                    " WHERE " + COLUMN_MOVIES_ID +
-                    "=" + movieId + " LIMIT 1", null
-        )
+        return if (isMovie != null) {
+            db.rawQuery(
+                "SELECT * FROM $TABLE_MOVIES WHERE $COLUMN_MOVIES_ID = ? AND $COLUMN_MOVIE = ? LIMIT 1",
+                arrayOf(movieId.toString(), if (isMovie) "1" else "0")
+            )
+        } else {
+            db.rawQuery(
+                "SELECT * FROM $TABLE_MOVIES WHERE $COLUMN_MOVIES_ID = ? LIMIT 1",
+                arrayOf(movieId.toString())
+            )
+        }
     }
 
     fun deleteMovie(movieId: Int) {

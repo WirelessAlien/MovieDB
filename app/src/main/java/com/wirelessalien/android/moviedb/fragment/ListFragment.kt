@@ -1378,7 +1378,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                             val ratingIdx = cursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_PERSONAL_RATING)
                             val rating = if (!cursor.isNull(ratingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(cursor.getInt(ratingIdx)) else 0f
                             if (rating > 0) {
-                                val bucket = Math.round(rating).toInt().coerceIn(1, 10)
+                                val bucket = Math.round(rating).coerceIn(1, 10)
                                 ratingBucketsResult[bucket]++
                             }
                         } else {
@@ -1408,7 +1408,7 @@ class ListFragment : BaseFragment(), AdapterDataChangedListener {
                                 val epRatingIdx = episodesCursor.getColumnIndexOrThrow(MovieDatabaseHelper.COLUMN_EPISODE_RATING)
                                 val epRating = if (!episodesCursor.isNull(epRatingIdx)) com.wirelessalien.android.moviedb.helper.RatingStorage.toDisplayFloat(episodesCursor.getInt(epRatingIdx)) else 0f
                                 if (epRating > 0) {
-                                    val bucket = Math.round(epRating).toInt().coerceIn(1, 10)
+                                    val bucket = Math.round(epRating).coerceIn(1, 10)
                                     ratingBucketsResult[bucket]++
                                 }
                             }
